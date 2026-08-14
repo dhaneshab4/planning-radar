@@ -57,6 +57,7 @@ single most valuable thing in this repository's history.
 | `llm/` | Plain-English summarisation behind a numeric groundedness gate. |
 | `service.py` | Address → geocode → retrieve → score → render. |
 | `eval/` | Adversarial evaluation of the groundedness checker. |
+| `web/` | FastAPI backend and a single-page front end. |
 
 ## Two decisions that determine whether any of it means anything
 
@@ -122,6 +123,12 @@ preferred the fabrication.
 neural net cannot learn reliable integer extraction, while "4 storey" and "12
 no. apartments" are regular enough to match exactly.
 
+**Accessibility is measured, not eyeballed.** White on the palette's `#D97706`
+accent is 3.19:1 — fine for bars at the 3:1 threshold, and I first checked it
+against exactly that. But it is the urgency badge, at 12px bold, which is not
+"large text" and needs 4.5:1. Badges use `#B45309` (5.02:1); graphics keep
+`#D97706`. All ten checked pairs pass AA in both light and dark.
+
 **Known limitation.** The numeric gate weakens as a record accumulates numbers.
 107 of 200 sampled descriptions carry six or more, and a small invented integer
 may coincide with one. This accounts for essentially all the residual miss rate.
@@ -133,11 +140,18 @@ pip install -e ".[dev]"
 
 python -m radar.harvest              # 501,895 applications -> parquet (~11 min)
 python -m radar.risk.train           # baselines, model, calibration (~2 min)
-python -m radar.cli "Rathmines, Dublin"
 
-pytest tests -q                      # 276 tests
+python -m radar.cli "Rathmines, Dublin"          # terminal
+uvicorn radar.web.app:app --port 8000            # web, then open localhost:8000
+
+pytest tests -q                      # 316 tests
 python eval/groundedness_eval.py     # adversarial evaluation, exits non-zero on regression
 ```
+
+The web interface needs the optional extra: `pip install -e ".[web]"`. It
+renders the councils' own wording first and fills in verified rewrites as they
+arrive, and it labels which is which — a generated sentence and a quoted one
+must never look identical to someone deciding whether to object.
 
 The summariser and the extraction teacher need a local
 [ollama](https://ollama.com) (`ollama pull llama3.1:8b llama3.2:3b`). Nothing

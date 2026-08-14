@@ -800,3 +800,11 @@
 {"OBJECTID": 181112, "model": "llama3.1:8b", "category": "civic_community", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": null, "dwelling_units": null}
 {"OBJECTID": 292485, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": null, "dwelling_units": null}
 {"OBJECTID": 222904, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 187015, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": true, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 366721, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": true, "is_retention": false, "protected_structure": true, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 290754, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 355568, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": 2, "dwelling_units": 1}
+{"OBJECTID": 263152, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 149792, "model": "llama3.1:8b", "category": "agricultural", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 361296, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": 2, "dwelling_units": null}
+{"OBJECTID": 359768, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": 2, "dwelling_units": null}
