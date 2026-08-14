@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planning Radar — what's being built near you</title>
+<meta name="description" content="Live Irish planning applications near any address, with the statutory objection deadline and a calibrated estimate of refusal risk.">
+
+<!--
+  Design system from the ui-ux-pro-max skill: "Soft UI Evolution" — softer than
+  flat, clearer than neumorphism. Fira Sans for prose, Fira Code for the
+  numbers, because every figure on this page is a measurement and monospace
+  digits stop a countdown jittering as it re-renders.
+
+  Colours are the skill's civic-data palette, with one split the skill did not
+  make. #D97706 clears 3:1 against this surface and is fine for bars and marks,
+  but white on it is 3.19:1 — and the urgency badge is 12px bold, which is not
+  "large text", so it needs 4.5:1. Badges therefore use #B45309 (5.02:1) while
+  graphics keep #D97706. Measured, not eyeballed.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        primary:     '#1E40AF', secondary: '#3B82F6', accent: '#D97706',
+        'accent-strong': '#B45309',  /* white text needs 4.5:1; #D97706 gives 3.19:1 */
+        surface:     '#F8FAFC', ink:       '#1E3A8A', muted:  '#E9EEF6',
+        edge:        '#DBEAFE', danger:    '#DC2626',
+        'surface-d': '#0B1220', 'card-d':  '#131C2E', 'edge-d': '#1E2D4A',
+      },
+      fontFamily: { sans: ['Fira Sans','system-ui','sans-serif'], mono: ['Fira Code','monospace'] },
+      boxShadow: {
+        soft:   '0 1px 2px rgba(16,32,64,.04), 0 4px 12px rgba(16,32,64,.06)',
+        raised: '0 2px 4px rgba(16,32,64,.06), 0 12px 28px rgba(16,32,64,.10)',
+      },
+    }
+  }
+}
+</script>
+<style>
+  /* 150–300ms per the checklist, and nothing moves for readers who asked it not to. */
+  .t { transition: all .2s cubic-bezier(.4,0,.2,1); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+  :focus-visible { outline: 2px solid #1E40AF; outline-offset: 2px; border-radius: 6px; }
+  .dark :focus-visible { outline-color: #93C5FD; }
+  .skeleton { background: linear-gradient(90deg,#E9EEF6 25%,#F1F5FB 50%,#E9EEF6 75%); background-size:200% 100%; animation: sh 1.4s infinite; }
+  .dark .skeleton { background: linear-gradient(90deg,#1E2D4A 25%,#25365a 50%,#1E2D4A 75%); background-size:200% 100%; }
+  @keyframes sh { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+</style>
+</head>
+
+<body class="min-h-screen bg-surface dark:bg-surface-d text-slate-800 dark:text-slate-200 font-sans antialiased">
+
+<a href="#results" class="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:bg-white dark:focus:bg-card-d focus:px-4 focus:py-2 focus:rounded-lg focus:shadow-raised">Skip to results</a>
+
+<header class="sticky top-0 z-40 border-b border-edge dark:border-edge-d bg-surface/85 dark:bg-surface-d/85 backdrop-blur">
+  <div class="mx-auto max-w-5xl px-4 sm:px-6 py-3 flex items-center gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <!-- Lucide: radar -->
+      <svg class="w-6 h-6 text-primary dark:text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/>
+        <path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/>
+        <path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/>
+        <circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/>
+      </svg>
+      <div class="min-w-0">
+        <h1 class="font-semibold text-ink dark:text-slate-100 leading-tight truncate">Planning&nbsp;Radar</h1>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight hidden sm:block">Live Irish planning applications</p>
+      </div>
+    </div>
+    <button id="theme" type="button" aria-label="Toggle dark mode"
+      class="ml-auto p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-muted dark:hover:bg-edge-d cursor-pointer t">
+      <svg class="w-5 h-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      <svg class="w-5 h-5 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="mx-auto max-w-5xl px-4 sm:px-6 py-8 sm:py-10">
+
+  <section class="mb-8">
+    <h2 class="text-2xl sm:text-3xl font-bold text-ink dark:text-slate-100 tracking-tight">What's being built near you?</h2>
+    <p class="mt-2 text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
+      You have <strong class="font-semibold text-ink dark:text-slate-200">35 days</strong> from the day a council
+      receives an application to object. Nationally, applications reach the public
+      record a median of <strong class="font-semibold text-ink dark:text-slate-200">18 days</strong> late — so
+      half that time is usually gone before you could have found out. The figures
+      below are for your area, and will differ.
+    </p>
+
+    <form id="form" class="mt-5 flex flex-col sm:flex-row gap-3" role="search">
+      <div class="relative flex-1">
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        <label for="q" class="sr-only">Address or place name</label>
+        <input id="q" name="q" type="search" required value="Rathmines, Dublin"
+          placeholder="Rathmines, Dublin"
+          class="w-full pl-10 pr-3 py-3 rounded-xl bg-white dark:bg-card-d border border-edge dark:border-edge-d shadow-soft text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-primary t">
+      </div>
+      <div class="flex gap-3">
+        <label for="radius" class="sr-only">Search radius</label>
+        <select id="radius" class="px-3 py-3 rounded-xl bg-white dark:bg-card-d border border-edge dark:border-edge-d shadow-soft cursor-pointer t">
+          <option value="500">500 m</option>
+          <option value="1000">1 km</option>
+          <option value="1500" selected>1.5 km</option>
+          <option value="3000">3 km</option>
+        </select>
+        <button type="submit"
+          class="px-6 py-3 rounded-xl bg-primary hover:bg-ink text-white font-medium shadow-soft hover:shadow-raised cursor-pointer t whitespace-nowrap">
+          Search
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section id="stats" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-3 mb-7" aria-live="polite"></section>
+
+  <!-- The signature figure: how much of the statutory window is typically gone
+       before an application is findable. One measure, so a stat tile with a
+       single bar rather than a chart. -->
+  <section id="lag" class="hidden mb-7"></section>
+
+  <div id="status" class="hidden mb-6" role="status" aria-live="polite"></div>
+  <section id="results" class="space-y-4"></section>
+
+  <footer class="mt-14 pt-6 border-t border-edge dark:border-edge-d text-sm text-slate-500 dark:text-slate-400 space-y-2">
+    <p>Data: the national planning application database (501,895 applications, every planning authority), published as open data.</p>
+    <p>Refusal estimates are calibrated on 388,431 past decisions and are an indication of how similar applications were decided — not advice, and not a prediction of what a council will do here. Where the model has no basis for an estimate it says so instead of guessing.</p>
+    <p>Always confirm the deadline with the planning authority before relying on it.</p>
+  </footer>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Dark mode: honour the stored choice, else the OS. */
+const stored = localStorage.getItem('theme');
+if (stored === 'dark' || (!stored && matchMedia('(prefers-color-scheme: dark)').matches))
+  document.documentElement.classList.add('dark');
+$('#theme').addEventListener('click', () => {
+  const dark = document.documentElement.classList.toggle('dark');
+  localStorage.setItem('theme', dark ? 'dark' : 'light');
+});
+
+/* Urgency band. Colour alone never carries this — every badge states the
+   number of days in text, so it survives colour blindness and greyscale. */
+function band(d) {
+  if (d === null || d === undefined) return { cls: 'bg-muted dark:bg-edge-d text-slate-600 dark:text-slate-300', label: 'No date' };
+  if (d < 0)  return { cls: 'bg-muted dark:bg-edge-d text-slate-500 dark:text-slate-400', label: 'Closed' };
+  if (d === 0) return { cls: 'bg-danger text-white', label: 'Closes today' };
+  if (d <= 7)  return { cls: 'bg-accent-strong text-white', label: `${d} day${d===1?'':'s'} left` };
+  return { cls: 'bg-secondary/15 text-primary dark:bg-secondary/20 dark:text-blue-200', label: `${d} days left` };
+}
+
+function tile(label, value, sub) {
+  return `<div class="rounded-xl bg-white dark:bg-card-d border border-edge dark:border-edge-d shadow-soft p-4">
+    <div class="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400 font-medium">${esc(label)}</div>
+    <div class="mt-1 font-mono text-2xl font-semibold text-ink dark:text-slate-100 tabular-nums">${esc(value)}</div>
+    ${sub ? `<div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">${esc(sub)}</div>` : ''}
+  </div>`;
+}
+
+function riskRow(risk) {
+  if (!risk) return '';
+  if (risk.abstained) {
+    return `<div class="mt-3 flex items-start gap-2 text-sm text-slate-500 dark:text-slate-400">
+      <svg class="w-4 h-4 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span><span class="font-medium">No estimate.</span> ${esc(risk.reason)}</span></div>`;
+  }
+  const pct = Math.round(risk.probability * 100);
+  const base = Math.round(risk.authority_rate * 100);
+  const hi = risk.relative >= 1.5, lo = risk.relative <= 0.67;
+  const tone = hi ? 'text-accent-strong dark:text-amber-400' : lo ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300';
+  const shape = hi ? 'higher than usual' : lo ? 'lower than usual' : 'about average';
+  /* Both bars share one scale, capped at 50%, so the comparison is honest —
+     two independently scaled bars would make any value look dramatic. */
+  const w = (v) => Math.min(100, (v / 50) * 100);
+  return `<div class="mt-3">
+    <div class="flex items-baseline gap-2 text-sm">
+      <span class="font-mono font-semibold text-lg ${tone} tabular-nums">${pct}%</span>
+      <span class="text-slate-600 dark:text-slate-400">chance of refusal — ${shape} here</span>
+    </div>
+    <div class="mt-2 space-y-1.5" role="img" aria-label="${pct} percent estimated, against ${base} percent for this authority">
+      <div class="flex items-center gap-2">
+        <span class="w-24 shrink-0 text-[11px] text-slate-500 dark:text-slate-400">This one</span>
+        <div class="flex-1 h-2 rounded-full bg-muted dark:bg-edge-d overflow-hidden">
+          <div class="h-full rounded-full ${hi ? 'bg-accent' : 'bg-secondary'}" style="width:${w(pct)}%"></div>
+        </div>
+        <span class="w-9 text-right font-mono text-[11px] text-slate-500 tabular-nums">${pct}%</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-24 shrink-0 text-[11px] text-slate-500 dark:text-slate-400">This council</span>
+        <div class="flex-1 h-2 rounded-full bg-muted dark:bg-edge-d overflow-hidden">
+          <div class="h-full rounded-full bg-slate-400 dark:bg-slate-500" style="width:${w(base)}%"></div>
+        </div>
+        <span class="w-9 text-right font-mono text-[11px] text-slate-500 tabular-nums">${base}%</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function card(f, i) {
+  const b = band(f.days_left);
+  const id = `sum-${i}`;
+  const lag = (f.lag_days !== null && f.lag_days >= 14)
+    ? `<p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Reached the public record
+        <span class="font-mono">${f.lag_days}</span> days after the council received it, leaving
+        <span class="font-mono">${Math.max(f.window_days - f.lag_days, 0)}</span> of ${f.window_days}.</p>` : '';
+  return `<article class="rounded-xl bg-white dark:bg-card-d border border-edge dark:border-edge-d shadow-soft hover:shadow-raised p-5 t">
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+      <div class="min-w-0">
+        <h3 class="font-semibold text-ink dark:text-slate-100 leading-snug">${esc(f.address || f.reference)}</h3>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono">${esc(f.reference)} · ${esc(f.council)}</p>
+      </div>
+      <span class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold ${b.cls}">${esc(b.label)}</span>
+    </div>
+
+    ${f.facts ? `<p class="mt-3 text-xs inline-block px-2 py-1 rounded-md bg-muted dark:bg-edge-d text-slate-600 dark:text-slate-300">${esc(f.facts)}</p>` : ''}
+
+    <div id="${id}" class="mt-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+      <p>${esc(f.description.slice(0, 260))}${f.description.length > 260 ? '…' : ''}</p>
+      <p class="mt-1 text-[11px] text-slate-400 dark:text-slate-500">Council's own wording</p>
+    </div>
+
+    <p class="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">${esc(f.deadline_sentence.split('.')[0])}.</p>
+    ${lag}
+    ${riskRow(f.risk)}
+
+    ${f.detail_url ? `<a href="${esc(f.detail_url)}" target="_blank" rel="noopener noreferrer"
+      class="mt-3 inline-flex items-center gap-1.5 text-sm text-primary dark:text-secondary hover:underline cursor-pointer t">
+      View on the council's site
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
+    </a>` : ''}
+  </article>`;
+}
+
+/* Summaries arrive after the page renders: two seconds each is far too long to
+   block on, and the council's wording is a correct answer in the meantime. */
+async function loadSummary(f, i) {
+  const el = document.getElementById(`sum-${i}`);
+  if (!el) return;
+  try {
+    const r = await fetch(`/api/summary?reference=${encodeURIComponent(f.reference)}&council=${encodeURIComponent(f.council)}`);
+    if (!r.ok) return;
+    const s = await r.json();
+    const generated = s.source === 'model';
+    el.innerHTML = `<p>${esc(s.text)}</p>
+      <p class="mt-1 text-[11px] ${generated ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}">
+        ${generated ? 'Plain-English rewrite — every figure verified against the record'
+                    : "Council's own wording — a generated summary could not be verified"}</p>`;
+  } catch { /* the council's wording is already shown; leave it */ }
+}
+
+async function search(ev) {
+  ev?.preventDefault();
+  const q = $('#q').value.trim();
+  if (!q) return;
+  const radius = $('#radius').value;
+
+  $('#status').className = 'mb-6 text-sm text-slate-500 dark:text-slate-400';
+  $('#status').textContent = `Searching within ${radius} m of ${q}…`;
+  $('#results').innerHTML = Array.from({length:3}, () =>
+    `<div class="rounded-xl h-36 skeleton"></div>`).join('');
+
+  try {
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&radius=${radius}`);
+    if (!r.ok) throw new Error((await r.json()).detail || `HTTP ${r.status}`);
+    const d = await r.json();
+
+    $('#stats').className = 'grid grid-cols-2 lg:grid-cols-4 gap-3 mb-7';
+    $('#stats').innerHTML =
+      tile('Open now', d.count, `within ${d.radius_m} m`) +
+      tile('Closing this week', d.urgent_count, 'seven days or fewer') +
+      tile('Median time left', d.median_days_left === null ? '—' : `${d.median_days_left}d`, `of ${d.window_days} days`) +
+      tile('Median delay', d.median_lag_days === null ? '—' : `${d.median_lag_days}d`, 'before it was public');
+
+    if (d.median_lag_days !== null) {
+      const gone = Math.min(100, (d.median_lag_days / d.window_days) * 100);
+      $('#lag').className = 'mb-7';
+      $('#lag').innerHTML = `<div class="rounded-xl bg-white dark:bg-card-d border border-edge dark:border-edge-d shadow-soft p-5">
+        <h3 class="font-semibold text-ink dark:text-slate-100">How much of the objection window is already gone</h3>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Typical application near ${esc(d.location.name)}, of the ${d.window_days} statutory days.</p>
+        <div class="mt-4 flex h-8 rounded-lg overflow-hidden border border-edge dark:border-edge-d" role="img"
+             aria-label="${d.median_lag_days} of ${d.window_days} days elapsed before publication">
+          <div class="bg-slate-300 dark:bg-slate-600 flex items-center justify-center" style="width:${gone}%">
+            <span class="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200">${d.median_lag_days}d gone</span>
+          </div>
+          <div class="bg-secondary/25 dark:bg-secondary/30 flex items-center justify-center flex-1">
+            <span class="font-mono text-[11px] font-semibold text-primary dark:text-blue-200">${d.window_days - d.median_lag_days}d to act</span>
+          </div>
+        </div>
+      </div>`;
+    } else { $('#lag').className = 'hidden'; }
+
+    $('#status').className = 'mb-6 text-sm text-slate-600 dark:text-slate-400';
+    $('#status').textContent = d.headline;
+    $('#results').innerHTML = d.findings.length
+      ? d.findings.map(card).join('')
+      : `<p class="text-slate-500 dark:text-slate-400">Nothing open within this radius. Try a wider one.</p>`;
+
+    /* Sequential, not parallel: the local model serialises anyway, and eight
+       concurrent requests would just queue while holding eight connections. */
+    for (const [i, f] of d.findings.slice(0, 8).entries()) await loadSummary(f, i);
+  } catch (e) {
+    $('#stats').className = 'hidden'; $('#lag').className = 'hidden';
+    $('#status').className = 'mb-6 text-sm text-danger';
+    $('#status').textContent = `Could not complete the search: ${e.message}`;
+    $('#results').innerHTML = '';
+  }
+}
+
+$('#form').addEventListener('submit', search);
+search();
+</script>
+</body>
+</html>

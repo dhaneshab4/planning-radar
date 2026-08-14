@@ -13,3 +13,7 @@ ruff>=0.6
 
 # The teacher model runs through a local ollama server rather than a Python
 # dependency: `ollama pull llama3.1:8b`. Nothing here calls a paid API.
+
+# Web interface (optional)
+fastapi>=0.110
+uvicorn[standard]>=0.29
