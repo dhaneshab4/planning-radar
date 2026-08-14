@@ -1,0 +1,27 @@
+# Large regenerable artefacts: the 71MB corpus parquet and the trained model.
+# Both rebuild from public data with `python -m radar.harvest` and
+# `python -m radar.risk.train`.
+data/corpus/
+data/models/
+
+# Kept in the repo on purpose:
+#   data/reference/vocabulary.json — the 154 live decision strings. The
+#     taxonomy tests assert against it, so a clone without it cannot run them.
+#   data/labels/*.jsonl — teacher labels, ~3.3 hours of local GPU time. Losing
+#     these means re-buying them to retrain the student.
+
+*.npz
+*.duckdb
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.venv/
+.env
+.DS_Store
+
+*.egg-info/
+build/
+dist/
