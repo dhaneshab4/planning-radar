@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"    {app.description[:220]}")
 
+            facts = finding.facts_sentence()
+            if facts:
+                print(f"    What it is: {facts}")
             print(f"    {finding.deadline_sentence()}")
             if finding.risk:
                 print(f"    {finding.risk.summary()}")

@@ -173,3 +173,65 @@ def test_filtered_headline_keeps_the_direct_wording():
         findings=[finding(TODAY - dt.timedelta(days=30))],
     )
     assert "is still open for observations" in result.headline()
+
+
+# ------------------------------------------------------------ structured facts
+class _Facts:
+    """Stands in for a StudentPrediction without importing torch."""
+
+    def __init__(self, **kw):
+        self.category = kw.get("category", "dwelling_new")
+        self.storeys = kw.get("storeys")
+        self.dwelling_units = kw.get("dwelling_units")
+        self.involves_demolition = kw.get("involves_demolition", False)
+        self.is_retention = kw.get("is_retention", False)
+        self.protected_structure = kw.get("protected_structure", False)
+
+
+def test_facts_sentence_states_only_what_was_extracted():
+    """A missing storey count is not a claim of one storey."""
+    f = Finding(
+        application=app(TODAY),
+        risk=None,
+        today=TODAY,
+        facts=_Facts(category="extension_alteration"),
+    )
+    assert f.facts_sentence() == "extension alteration"
+
+
+def test_facts_sentence_includes_the_flags_that_are_set():
+    f = Finding(
+        application=app(TODAY),
+        risk=None,
+        today=TODAY,
+        facts=_Facts(
+            category="apartments_multi_unit",
+            storeys=6,
+            dwelling_units=24,
+            involves_demolition=True,
+            protected_structure=True,
+        ),
+    )
+    text = f.facts_sentence()
+    assert "apartments multi unit" in text
+    assert "6 storeys" in text
+    assert "24 units" in text
+    assert "involves demolition" in text
+    assert "protected structure" in text
+    assert "retention" not in text
+
+
+def test_singular_units_are_not_pluralised():
+    f = Finding(
+        application=app(TODAY),
+        risk=None,
+        today=TODAY,
+        facts=_Facts(storeys=1, dwelling_units=1),
+    )
+    assert "1 storey ·" in f.facts_sentence()
+    assert "1 unit" in f.facts_sentence()
+
+
+def test_no_facts_line_when_no_extractor_ran():
+    """The product must work with no student trained."""
+    assert Finding(application=app(TODAY), risk=None, today=TODAY).facts_sentence() is None

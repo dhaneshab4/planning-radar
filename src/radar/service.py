@@ -65,6 +65,12 @@ class Finding:
     application: Application
     risk: RiskAssessment | None
     today: dt.date = field(default_factory=dt.date.today)
+    facts: object | None = None
+    """Structured facts from the distilled extractor, when one is trained.
+
+    Typed loosely on purpose: importing StudentPrediction here would drag torch
+    and transformers into every import of this module, including the CLI paths
+    that never touch a model."""
     """The date the countdown is measured from.
 
     Carried explicitly rather than read from the clock inside `days_left`. The
@@ -92,6 +98,29 @@ class Finding:
         """
         left = self.days_left
         return left is not None and 0 <= left <= 7
+
+    def facts_sentence(self) -> str | None:
+        """The structured facts as one line, or None when nothing is known.
+
+        Only states what was actually extracted. A missing storey count means
+        the description never gave one, which is not the same as one storey.
+        """
+        f = self.facts
+        if f is None:
+            return None
+        parts = [str(getattr(f, "category", "")).replace("_", " ")]
+        if getattr(f, "storeys", None):
+            parts.append(f"{f.storeys} storey{'s' if f.storeys != 1 else ''}")
+        if getattr(f, "dwelling_units", None):
+            parts.append(f"{f.dwelling_units} unit{'s' if f.dwelling_units != 1 else ''}")
+        if getattr(f, "involves_demolition", False):
+            parts.append("involves demolition")
+        if getattr(f, "is_retention", False):
+            parts.append("already built (retention)")
+        if getattr(f, "protected_structure", False):
+            parts.append("protected structure")
+        parts = [p for p in parts if p]
+        return " · ".join(parts) if parts else None
 
     def deadline_sentence(self) -> str:
         left = self.days_left
@@ -223,9 +252,12 @@ def geocode(query: str, client: httpx.Client | None = None) -> Location | None:
 class Radar:
     """The assembled product: geocode, retrieve, score."""
 
-    def __init__(self, risk: RiskModel | None = None):
-        # The risk model is optional so the deadline half of the product still
-        # works on a machine where nobody has trained one yet.
+    def __init__(self, risk: RiskModel | None = None, extractor=None):
+        # Both models are optional so the deadline half of the product still
+        # works on a machine where nobody has trained either.
+        self.extractor = extractor
+        if extractor is None:
+            self.extractor = _load_extractor()
         self.risk = risk
         if risk is None:
             try:
@@ -241,6 +273,21 @@ class Radar:
             log.error("could not geocode %r", address)
             return None
         return self.at(location, radius_m, only_open=only_open)
+
+    def _extract(self, descriptions: list[str]) -> list[object | None]:
+        """Batch-extract structured facts, or a list of Nones if unavailable.
+
+        Batched in one call rather than per application: the whole point of the
+        distilled student is that a page of results costs one forward pass over
+        a batch instead of a page of sequential LLM calls.
+        """
+        if self.extractor is None or not descriptions:
+            return [None] * len(descriptions)
+        try:
+            return list(self.extractor.predict(descriptions))
+        except Exception as exc:
+            log.warning("extraction failed (%s); continuing without facts", exc)
+            return [None] * len(descriptions)
 
     def at(
         self,
@@ -274,6 +321,27 @@ class Radar:
         return RadarResult(
             location=location, radius_m=radius_m, findings=findings, only_open=only_open
         )
+
+
+def _load_extractor():
+    """Load the distilled extractor if it has been trained, else None.
+
+    Imported lazily and failures are swallowed deliberately: torch is a heavy
+    optional dependency, and a missing student must degrade the output rather
+    than break a query about a legal deadline.
+    """
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "data" / "models" / "student"
+    if not (path / "student.pt").exists():
+        return None
+    try:
+        from radar.extract.student import Student
+
+        return Student.load(path)
+    except Exception as exc:  # torch missing, checkpoint mismatch, anything
+        log.warning("extractor present but unusable (%s); continuing without it", exc)
+        return None
 
 
 def render(result: RadarResult, limit: int = 8) -> str:
