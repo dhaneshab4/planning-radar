@@ -90,10 +90,11 @@ tailwind.config = {
     <h2 class="text-2xl sm:text-3xl font-bold text-ink dark:text-slate-100 tracking-tight">What's being built near you?</h2>
     <p class="mt-2 text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
       You have <strong class="font-semibold text-ink dark:text-slate-200">35 days</strong> from the day a council
-      receives an application to object. Nationally, applications reach the public
-      record a median of <strong class="font-semibold text-ink dark:text-slate-200">18 days</strong> late — so
-      half that time is usually gone before you could have found out. The figures
-      below are for your area, and will differ.
+      receives an application to object, and nobody tells you. This searches the
+      national planning dataset, which is
+      <strong class="font-semibold text-ink dark:text-slate-200">refreshed in batches</strong> rather than
+      continuously — so always check the council's own portal before relying on a
+      date here.
     </p>
 
     <form id="form" class="mt-5 flex flex-col sm:flex-row gap-3" role="search">
@@ -280,18 +281,18 @@ async function search(ev) {
       tile('Open now', d.count, `within ${d.radius_m} m`) +
       tile('Closing this week', d.urgent_count, 'seven days or fewer') +
       tile('Median time left', d.median_days_left === null ? '—' : `${d.median_days_left}d`, `of ${d.window_days} days`) +
-      tile('Median delay', d.median_lag_days === null ? '—' : `${d.median_lag_days}d`, 'before it was public');
+      tile('Median dataset lag', d.median_lag_days === null ? '—' : `${d.median_lag_days}d`, 'after the council received it');
 
     if (d.median_lag_days !== null) {
       const gone = Math.min(100, (d.median_lag_days / d.window_days) * 100);
       $('#lag').className = 'mb-7';
       $('#lag').innerHTML = `<div class="rounded-xl bg-white dark:bg-card-d border border-edge dark:border-edge-d shadow-soft p-5">
-        <h3 class="font-semibold text-ink dark:text-slate-100">How much of the objection window is already gone</h3>
-        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Typical application near ${esc(d.location.name)}, of the ${d.window_days} statutory days.</p>
+        <h3 class="font-semibold text-ink dark:text-slate-100">How much of the objection window had passed before this dataset had it</h3>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Typical application near ${esc(d.location.name)}, of the ${d.window_days} statutory days. Measures this dataset's lag, not the council's — their own portal publishes sooner.</p>
         <div class="mt-4 flex h-8 rounded-lg overflow-hidden border border-edge dark:border-edge-d" role="img"
              aria-label="${d.median_lag_days} of ${d.window_days} days elapsed before publication">
           <div class="bg-slate-300 dark:bg-slate-600 flex items-center justify-center" style="width:${gone}%">
-            <span class="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200">${d.median_lag_days}d gone</span>
+            <span class="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200">${d.median_lag_days}d elapsed</span>
           </div>
           <div class="bg-secondary/25 dark:bg-secondary/30 flex items-center justify-center flex-1">
             <span class="font-mono text-[11px] font-semibold text-primary dark:text-blue-200">${d.window_days - d.median_lag_days}d to act</span>

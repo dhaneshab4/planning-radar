@@ -16,10 +16,12 @@ is.
 is not "nothing that affects you", so the radius is reported alongside the
 result rather than implied by it.
 
-**It does not smooth over publication lag.** An application received 20 days
-ago and published today has 15 of its 35 days left, and saying "15 days" alone
-implies the system could have told you sooner. Where the lag is large enough to
-matter it is stated.
+**It does not smooth over dataset lag.** The national feed is batch-loaded, and
+64% of recent applications entered it only after their objection window had
+closed. Where that gap is large enough to matter it is stated on the finding,
+and it is described as this dataset's lag rather than as the council's — their
+own portal publishes sooner, and overstating the delay would be its own
+inaccuracy.
 """
 
 from __future__ import annotations
@@ -137,8 +139,10 @@ class Finding:
             # version said "most of the window had already passed" for every
             # lag over 14 days, which is simply untrue at 17 of 35.
             remaining = max(OBSERVATION_WINDOW_DAYS - lag, 0)
+            # "this dataset", not "the public data". The council's own portal
+            # publishes sooner; this measures the national aggregate's lag.
             note = (
-                f" It reached the public data {lag} days after the council "
+                f" It entered this national dataset {lag} days after the council "
                 f"received it, leaving {remaining} of the "
                 f"{OBSERVATION_WINDOW_DAYS} days."
             )

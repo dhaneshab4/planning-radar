@@ -1,0 +1,240 @@
+// =============================================================================
+// Planning Radar — DAX measure library
+//
+// Paste into Power BI Desktop (Home > Enter Data > or the Tabular Editor "New
+// Measure" pane), or import via Tabular Editor's Advanced Scripting.
+//
+// Model assumptions:
+//   * dim_date is Marked as Date Table on [date]. Without that, every time
+//     intelligence function below returns silently wrong results rather than
+//     erroring — DATEADD and SAMEPERIODLASTYEAR need a contiguous marked table.
+//   * Three relationships from fact_application to dim_date. Only
+//     received_date_key is active; decision and published are inactive and are
+//     activated per-measure with USERELATIONSHIP. Power BI permits one active
+//     relationship between two tables, and role-playing dates are exactly the
+//     case that rule exists for.
+//   * fact_application[is_refused] is 1, 0, or BLANK. BLANK means no merit
+//     decision was made — invalid, withdrawn, or still open. DAX aggregations
+//     skip BLANK, so the refusal rate denominator is correct by construction
+//     rather than by remembering to filter.
+//
+// DIVIDE() is used throughout rather than "/". A council with no decided
+// applications in the filter context divides by zero, and "/" yields Infinity,
+// which renders in a card visual as the word "Infinity".
+// =============================================================================
+
+
+// ---------------------------------------------------------------- base counts
+Applications =
+COUNTROWS ( fact_application )
+
+
+Merit Decisions =
+CALCULATE (
+    COUNTROWS ( fact_application ),
+    fact_application[is_merit_decision] = 1
+)
+
+
+// Counts only rows where a grant/refuse decision exists, because BLANK is
+// excluded by COUNT. This is the refusal-rate denominator.
+Decided Applications =
+COUNT ( fact_application[is_refused] )
+
+
+Refusals =
+SUM ( fact_application[is_refused] )
+
+
+Grants =
+[Decided Applications] - [Refusals]
+
+
+// ------------------------------------------------------------------- rates
+// The headline measure. Denominator is decided applications, never all
+// applications: 113,000 records are invalid, withdrawn or undecided, and
+// including them understates the refusal rate by roughly a quarter.
+Refusal Rate =
+DIVIDE ( [Refusals], [Decided Applications] )
+
+
+// National rate ignoring every filter except the date slicer, so a report
+// filtered to one council can still show it against the whole country.
+// ALLSELECTED rather than ALL: the user's date range is a deliberate choice and
+// should survive, while their authority selection is what we are comparing.
+Refusal Rate (National) =
+CALCULATE (
+    [Refusal Rate],
+    ALLSELECTED ( dim_authority ),
+    ALLSELECTED ( dim_type )
+)
+
+
+Refusal Rate vs National =
+[Refusal Rate] - [Refusal Rate (National)]
+
+
+// Ratio form, for a visual where "1.8x the national rate" reads better than
+// "+7.2 percentage points".
+Refusal Rate Index =
+DIVIDE ( [Refusal Rate], [Refusal Rate (National)] )
+
+
+// Suppresses the rate where the sample is too small to mean anything. A council
+// with four decided applications showing "75% refusal" is noise presented as a
+// finding, and it will be the first thing a stakeholder screenshots.
+Refusal Rate (Reliable) =
+IF ( [Decided Applications] >= 30, [Refusal Rate] )
+
+
+// ----------------------------------------------------------------- timeliness
+// Median rather than mean throughout. Decision times are heavily right-skewed —
+// a handful of strategic housing applications run past two years and drag any
+// average away from the typical experience.
+Median Days to Decision =
+MEDIANX (
+    FILTER ( fact_application, NOT ISBLANK ( fact_application[days_to_decision] ) ),
+    fact_application[days_to_decision]
+)
+
+
+Median Publication Lag =
+MEDIANX (
+    FILTER ( fact_application, NOT ISBLANK ( fact_application[publication_lag_days] ) ),
+    fact_application[publication_lag_days]
+)
+
+
+// The statutory window is 35 days from receipt. This is how much of it was
+// already gone by the time the public could see the application.
+Median Window Remaining at Publication =
+MEDIANX (
+    FILTER (
+        fact_application,
+        NOT ISBLANK ( fact_application[days_of_window_remaining_at_publication] )
+    ),
+    fact_application[days_of_window_remaining_at_publication]
+)
+
+
+Share of Window Already Elapsed =
+DIVIDE ( [Median Publication Lag], 35 )
+
+
+// Published with three days or fewer left to object. The count that justifies
+// the product existing.
+Published With Under 3 Days Left =
+CALCULATE (
+    COUNTROWS ( fact_application ),
+    fact_application[days_of_window_remaining_at_publication] <= 3,
+    fact_application[days_of_window_remaining_at_publication] >= 0
+)
+
+
+// -------------------------------------------------------- role-playing dates
+// By decision date rather than receipt. USERELATIONSHIP activates the inactive
+// relationship for this measure only.
+Decisions Made =
+CALCULATE (
+    [Merit Decisions],
+    USERELATIONSHIP ( fact_application[decision_date_key], dim_date[date_key] )
+)
+
+
+Refusal Rate by Decision Date =
+CALCULATE (
+    [Refusal Rate],
+    USERELATIONSHIP ( fact_application[decision_date_key], dim_date[date_key] )
+)
+
+
+// ------------------------------------------------------------ time intelligence
+Applications LY =
+CALCULATE ( [Applications], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+
+
+Applications YoY % =
+VAR Previous = [Applications LY]
+RETURN
+    IF ( NOT ISBLANK ( Previous ), DIVIDE ( [Applications] - Previous, Previous ) )
+
+
+// Rolling twelve months, which smooths the strong seasonality in planning
+// receipts — filings dip sharply over Christmas and in August.
+Applications Rolling 12M =
+CALCULATE (
+    [Applications],
+    DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -12, MONTH )
+)
+
+
+Refusal Rate Rolling 12M =
+CALCULATE (
+    [Refusal Rate],
+    DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -12, MONTH )
+)
+
+
+// ------------------------------------------------------------------- scale
+Residential Units =
+SUM ( fact_application[residential_units] )
+
+
+Median Site Area (ha) =
+MEDIANX (
+    FILTER ( fact_application, fact_application[site_area_ha] > 0 ),
+    fact_application[site_area_ha]
+)
+
+
+// -------------------------------------------------------------- data quality
+// Surfaced in the report rather than kept in a pipeline log. A reader looking
+// at a time-to-decision chart is entitled to know that 386 merit decisions
+// carry no decision date and are therefore absent from it.
+Decided Without a Decision Date =
+CALCULATE (
+    COUNTROWS ( fact_application ),
+    fact_application[is_merit_decision] = 1,
+    ISBLANK ( fact_application[decision_date_key] )
+)
+
+
+Coverage of Decision Dates =
+DIVIDE (
+    [Merit Decisions] - [Decided Without a Decision Date],
+    [Merit Decisions]
+)
+
+
+// ------------------------------------------------------------------ labels
+// Dynamic titles so a filtered visual states what it is filtered to. A chart
+// titled "Refusal rate" that is silently showing one council is the most
+// common way a screenshot ends up misquoted in a deck.
+Refusal Rate Title =
+VAR Selected =
+    IF (
+        ISFILTERED ( dim_authority[authority_name] ),
+        CONCATENATEX (
+            VALUES ( dim_authority[authority_name] ),
+            dim_authority[authority_name], ", ", dim_authority[authority_name]
+        ),
+        "all planning authorities"
+    )
+VAR Period =
+    IF (
+        ISFILTERED ( dim_date[year] ),
+        " (" & MIN ( dim_date[year] ) & "–" & MAX ( dim_date[year] ) & ")",
+        ""
+    )
+RETURN
+    "Refusal rate — " & Selected & Period
+
+
+// Explicit "no data" text. A blank visual is indistinguishable from a broken
+// one, and the reader cannot tell which they are looking at.
+No Data Message =
+IF (
+    ISBLANK ( [Applications] ),
+    "No applications match the current filters.",
+    ""
+)

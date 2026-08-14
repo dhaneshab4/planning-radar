@@ -18,15 +18,22 @@ request, not a 500,000-row download filtered locally.
 
 Two properties of this feed drive the whole design:
 
-**Publication lag is the product.** Measured over 2,000 recent applications,
-the gap between `ReceivedDate` and `ETL_DATE` (when it reached this feed) runs
-to a median of 18 days, p90 of 27, max of 32. The statutory objection window is
-35 days from receipt. So an application typically becomes *visible* with 17 of
-its 35 days already gone, and in the worst observed case 3. Nothing arrived
-after its window had closed. That is why `days_left` is computed from
-`ReceivedDate` and never from the publication date: using the latter would
-overstate the remaining time by around two and a half weeks and cause the exact
-harm this system is supposed to prevent.
+**`ETL_DATE` is a batch stamp, and it is not a publication date.** The feed has
+four distinct load dates in its entire history, each loading tens of thousands
+of rows. So the gap between `ReceivedDate` and `ETL_DATE` measures how stale
+this aggregate is, not how quickly the public could learn of a development —
+council eplanning portals carry applications sooner.
+
+The first measurement of that gap was wrong, and the way it was wrong is worth
+recording. Sampling the 2,000 most recent applications by receipt date gave a
+median of 18 days, which looked reassuring. But sorting by receipt date and
+taking the newest selects exactly the rows most recently loaded. Measured across
+every application received since the feed launched, the median is 47 days and
+64% arrived after their 35-day window had already closed.
+
+That is why `days_left` is computed from `ReceivedDate` and never from
+`ETL_DATE`: using the latter would overstate the remaining time by more than
+the window itself.
 
 **Dates arrive as epoch milliseconds and some are null.** A null received date
 is not "no deadline", and this module refuses to invent one.

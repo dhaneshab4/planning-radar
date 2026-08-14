@@ -26,13 +26,24 @@ Anyone may object to a planning application within **35 days of the council
 receiving it**. After that the right is gone. Nobody is told; you are expected
 to notice a site notice on a lamp post.
 
-The gap is worse than it sounds. Measured across recent applications, an
-application reaches the public data a **median of 18 days after the council
-receives it** (p90 27, max 32). So by the time it is findable at all, half the
-objection window is typically spent. In a live query over Dublin the median
-application had **11 days left**, and one closed that day.
+The gap is worse than it sounds, and measuring it properly took two attempts.
 
-That is the whole case for the product, and it is measured rather than asserted.
+The national dataset this runs on is **batch-loaded, not streamed** — it has
+four distinct load dates in its entire history. Of applications received since
+the feed launched, **64% entered it only after their 35-day objection window
+had already closed.** The median gap between a council receiving an application
+and it appearing in this dataset is **47 days**, against a 35-day window.
+
+An earlier version of this README claimed a median of 18 days. That figure came
+from sorting by receipt date and taking the 2,000 most recent applications —
+which selects precisely the rows most recently loaded. I measured the freshest
+slice of the data and reported it as the general case. The corrected numbers are
+above, and they are worse.
+
+What that means honestly: **this feed cannot on its own power a timely alerting
+product.** The deadline arithmetic is sound and the risk model is unaffected,
+but for alerts you would need the councils' own eplanning portals, which publish
+sooner. That limitation is stated rather than designed around.
 
 ## The data
 

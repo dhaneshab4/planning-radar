@@ -7,8 +7,8 @@ harder one: getting the dates right.
 
 The system's whole promise is "you have N days left to object". N is wrong in
 two directions if this file is careless. Counting from the date an application
-was *published* to the feed rather than *received* by the authority overstates
-the remaining time by a median of 18 days — most of the window. Treating an
+entered the feed rather than the date the authority *received* it overstates the
+remaining time by a median of 47 days — longer than the window itself. Treating an
 unknown received date as "no deadline" silently converts a live application
 into an expired one. Both failures are quiet and both cause the specific harm
 this product exists to prevent, so the deadline is computed from `received`
@@ -112,10 +112,15 @@ class Application:
     def publication_lag_days(self) -> int | None:
         """Days between the authority receiving this and it becoming public.
 
-        Measured across recent applications this runs to a median of 18 and a
-        p90 of 27 against a 35-day window, so it is surfaced to the reader
-        rather than buried: "this was received 20 days ago and only published
-        today" is the difference between an actionable alert and a formality.
+        Named for what it measures: the gap before a record entered *this
+        national dataset*. That is not the same as when the public could first
+        learn of the application — councils publish on their own portals
+        sooner — and the feed is batch-loaded, with four distinct load dates in
+        its history. Across applications received since the feed launched the
+        median is 47 days against a 35-day window.
+
+        Surfaced rather than buried, because it is the honest caveat on every
+        deadline this system reports.
         """
         if self.received is None or self.first_published is None:
             return None
