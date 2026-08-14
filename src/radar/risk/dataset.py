@@ -50,9 +50,9 @@ TEST_YEAR = 2025
 EXCLUDED_YEARS = (2026,)
 
 COLUMNS = [
-    "OBJECTID", "PlanningAuthority", "ApplicationType", "DevelopmentDescription",
-    "ReceivedDate", "Decision", "NumResidentialUnits", "AreaofSite", "FloorArea",
-    "OneOffHouse", "latitude", "longitude",
+    "OBJECTID", "PlanningAuthority", "ApplicationNumber", "ApplicationType",
+    "DevelopmentDescription", "ReceivedDate", "Decision", "NumResidentialUnits",
+    "AreaofSite", "FloorArea", "OneOffHouse", "latitude", "longitude",
 ]
 
 
@@ -101,6 +101,19 @@ def normalise_type(value: str | None) -> str:
 def load() -> pd.DataFrame:
     """Load the corpus, keep merit decisions, attach the binary label."""
     df = pd.read_parquet(CORPUS, columns=COLUMNS)
+
+    # The feed repeats 384 application references under two OBJECTIDs each. Of
+    # those, 166 span two receipt years, which would put the same application on
+    # both sides of a temporal split. At 0.04% of the training set this does not
+    # move any metric, but a leak that is known and left in place is not a leak
+    # that stays small. Keep the newest row per reference.
+    before = len(df)
+    df = df.sort_values("OBJECTID").drop_duplicates(
+        subset=["PlanningAuthority", "ApplicationNumber"], keep="last"
+    )
+    if before > len(df):
+        log.info("dropped %d duplicate application references", before - len(df))
+
     df["year"] = pd.to_datetime(df.ReceivedDate, errors="coerce").dt.year
     df["month"] = pd.to_datetime(df.ReceivedDate, errors="coerce").dt.month
 

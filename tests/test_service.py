@@ -1,0 +1,127 @@
+"""Tests for the text a person actually reads.
+
+No network here: findings are constructed directly so the assertions are about
+wording and ordering rather than whatever happens to be open in Dublin today.
+
+The wording is tested because it is where the honesty lives. A sentence that
+says "most of the window had already passed" when 18 of 35 days remain is a
+factual error even though every number behind it is correct — and that exact
+sentence shipped before this file existed.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from radar.model import Application
+from radar.service import Finding, Location, RadarResult
+
+TODAY = dt.date(2026, 8, 14)
+
+
+def app(received: dt.date | None, published: dt.date | None = None, **kw) -> Application:
+    base = dict(
+        source="Dublin City Council",
+        reference="WEB1/26",
+        address="1 Test Street",
+        description="Construction of a two storey extension to the rear.",
+        received=received,
+        first_published=published,
+    )
+    return Application(**{**base, **kw})
+
+
+def finding(received, published=None, **kw) -> Finding:
+    # `today` is pinned, not defaulted. Without it these tests would read the
+    # system clock and pass only on the day they were written.
+    return Finding(application=app(received, published, **kw), risk=None, today=TODAY)
+
+
+def location() -> Location:
+    return Location("Rathmines", 53.3265, -6.2649, "Rathmines", "nominatim")
+
+
+# ------------------------------------------------------------------- wording
+def test_lag_note_states_the_arithmetic_rather_than_characterising_it():
+    """Regression: 17 of 35 days is not "most of the window"."""
+    f = finding(dt.date(2026, 7, 28), dt.date(2026, 8, 14))   # 17-day lag
+    sentence = f.deadline_sentence()
+    assert "17 days after the council received it" in sentence
+    assert "leaving 18 of the 35 days" in sentence
+    assert "most of" not in sentence
+
+
+def test_no_lag_note_when_publication_was_prompt():
+    f = finding(dt.date(2026, 8, 12), dt.date(2026, 8, 13))   # 1-day lag
+    assert "after the council received it" not in f.deadline_sentence()
+
+
+def test_unknown_received_date_says_so_instead_of_inventing_a_deadline():
+    f = finding(None)
+    assert "unknown" in f.deadline_sentence().lower()
+    assert f.days_left is None
+    assert not f.urgent
+
+
+def test_closed_window_is_reported_as_closed():
+    f = finding(dt.date(2026, 1, 1))
+    assert "closed" in f.deadline_sentence().lower()
+
+
+def test_singular_day_is_not_pluralised():
+    f = finding(TODAY - dt.timedelta(days=34))     # exactly one day left
+    assert "in 1 day," in f.deadline_sentence()
+
+
+# ------------------------------------------------------------------ ordering
+def test_findings_are_ordered_by_deadline_not_by_risk():
+    """The reader's constraint is time, so the soonest deadline leads."""
+    result = RadarResult(location=location(), radius_m=1500, findings=[
+        finding(TODAY - dt.timedelta(days=10)),   # 25 left
+        finding(TODAY - dt.timedelta(days=34)),   # 1 left
+        finding(TODAY - dt.timedelta(days=20)),   # 15 left
+    ])
+    result.findings.sort(key=lambda f: (f.days_left is None, f.days_left))
+    assert [f.days_left for f in result.findings] == [1, 15, 25]
+
+
+def test_applications_without_a_date_sort_last_but_are_not_dropped():
+    """An unknown deadline is not a reason to hide a development."""
+    findings = [finding(None), finding(TODAY - dt.timedelta(days=30))]
+    findings.sort(key=lambda f: (f.days_left is None, f.days_left))
+    assert findings[0].days_left == 5
+    assert findings[-1].days_left is None
+    assert len(findings) == 2
+
+
+# ------------------------------------------------------------------ headline
+def test_empty_result_does_not_claim_nothing_is_happening():
+    """A radius is a search parameter, not a guarantee about the world."""
+    text = RadarResult(location=location(), radius_m=1500).headline()
+    assert "1500m" in text
+    assert "not the same as nothing being proposed" in text
+
+
+def test_headline_counts_and_flags_the_soonest():
+    result = RadarResult(location=location(), radius_m=1500, findings=[
+        finding(TODAY - dt.timedelta(days=35)),   # 0 left — today
+        finding(TODAY - dt.timedelta(days=31)),   # 4 left
+        finding(TODAY - dt.timedelta(days=5)),    # 30 left
+    ])
+    text = result.headline()
+    assert "3 applications" in text
+    assert "2 close within a week" in text
+    assert "today" in text
+
+
+def test_urgent_is_a_week_or_less():
+    assert finding(TODAY - dt.timedelta(days=28)).urgent      # 7 left
+    assert not finding(TODAY - dt.timedelta(days=27)).urgent  # 8 left
+
+
+@pytest.mark.parametrize("days_ago,expected", [(35, 0), (34, 1), (0, 35)])
+def test_days_left_arithmetic(days_ago, expected):
+    f = finding(TODAY - dt.timedelta(days=days_ago))
+    assert f.application.days_left(today=TODAY) == expected

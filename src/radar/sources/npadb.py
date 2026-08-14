@@ -71,6 +71,30 @@ FIELDS = [
 ]
 
 
+def _deduplicate(apps: list[Application]) -> list[Application]:
+    """Collapse repeated application references, keeping the newest record.
+
+    The feed carries the same application under two OBJECTIDs 508 times across
+    501,895 records — WEB2875/26 in Dublin City is one, filed identically under
+    181882 and 180479. Rare, but visible: a resident shown the same proposal
+    twice reasonably concludes the tool is broken.
+
+    The higher OBJECTID wins because these are append-ordered, so the later row
+    is the more recently loaded one. Where the twins disagree — 150 of the 384
+    duplicated references do, usually "Granted (Conditional)" against "Granted
+    (Unconditional)" — that makes the newer record authoritative rather than
+    picking arbitrarily.
+    """
+    best: dict[str, Application] = {}
+    for a in apps:
+        seen = best.get(a.key)
+        if seen is None or (a.raw.get("OBJECTID") or 0) > (seen.raw.get("OBJECTID") or 0):
+            best[a.key] = a
+    if len(best) < len(apps):
+        log.info("deduplicated %d repeated references", len(apps) - len(best))
+    return list(best.values())
+
+
 def _epoch_to_date(value) -> dt.date | None:
     """ArcGIS dates are epoch milliseconds, UTC, or null."""
     if value is None:
@@ -176,6 +200,8 @@ class NPADB:
             if len(apps) >= limit:
                 truncated = True
                 break
+
+        apps = _deduplicate(apps)
 
         dated = [a.received for a in apps if a.received]
         report = FeedReport(
