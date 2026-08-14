@@ -14,23 +14,30 @@ from radar.extract.student import CATEGORIES, extract_numbers
 
 
 # ------------------------------------------------------------------- numbers
-@pytest.mark.parametrize("text,storeys,units", [
-    ("Demolition of existing dwelling and construction of a 4 storey building "
-     "comprising 12 no. apartments", 4, 12),
-    ("single storey extension to the rear", 1, None),
-    ("two-storey dwelling house", 2, None),
-    ("Construction of 45 no. dwellings and creche", None, 45),
-    ("Permission for 3 no. apartments over 2 storeys", 2, 3),
-    ("1no. dwelling", None, 1),
-    ("erection of a dwellinghouse", None, None),
-    ("10 storey office block with 250 apartments", 10, 250),
-])
+@pytest.mark.parametrize(
+    "text,storeys,units",
+    [
+        (
+            "Demolition of existing dwelling and construction of a 4 storey building "
+            "comprising 12 no. apartments",
+            4,
+            12,
+        ),
+        ("single storey extension to the rear", 1, None),
+        ("two-storey dwelling house", 2, None),
+        ("Construction of 45 no. dwellings and creche", None, 45),
+        ("Permission for 3 no. apartments over 2 storeys", 2, 3),
+        ("1no. dwelling", None, 1),
+        ("erection of a dwellinghouse", None, None),
+        ("10 storey office block with 250 apartments", 10, 250),
+    ],
+)
 def test_extracts_stated_numbers(text, storeys, units):
     assert extract_numbers(text) == (storeys, units)
 
 
 def test_takes_the_tallest_when_several_heights_are_mentioned():
-    """"A two storey extension to a four storey building" is four storeys.
+    """ "A two storey extension to a four storey building" is four storeys.
 
     The height a neighbour cares about is the tallest part, not the first one
     the sentence happens to mention.
@@ -49,7 +56,7 @@ def test_one_and_a_half_storey_is_recognised():
 
 
 def test_list_numbering_is_not_mistaken_for_a_storey_count():
-    """"1. New storey dormer style dwelling" is item one, not one storey."""
+    """ "1. New storey dormer style dwelling" is item one, not one storey."""
     assert extract_numbers("1. New storey dormer style dwelling house")[0] is None
 
 
@@ -75,6 +82,7 @@ def test_non_numeric_strings_become_none(junk):
 def test_absurd_values_are_rejected():
     """Bounds catch a model that emits a floor area into the storeys field."""
     from pydantic import ValidationError
+
     with pytest.raises(ValidationError):
         Extraction(category=Category.OTHER, storeys=900)
 

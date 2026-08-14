@@ -60,30 +60,23 @@ class Category(enum.StrEnum):
 #: applications are a house plus a garage plus site works — so those two carry
 #: the most explicit guidance.
 CATEGORY_GUIDE = {
-    Category.DWELLING_NEW:
-        "one or more new houses built from scratch, including the garage, "
-        "driveway, wastewater treatment and site works that come with them",
-    Category.EXTENSION_ALTERATION:
-        "work to an existing building: extensions, conversions, attic "
-        "conversions, garages, sheds, porches, boundary walls, renovations",
-    Category.APARTMENTS_MULTI_UNIT:
-        "apartments, duplexes or a multi-unit residential scheme",
-    Category.AGRICULTURAL:
-        "farm buildings, slatted sheds, slurry storage, glasshouses, "
-        "agricultural entrances",
-    Category.COMMERCIAL:
-        "shops, offices, restaurants, pubs, hotels, filling stations, "
-        "childcare, and signage for them",
-    Category.INDUSTRIAL_LOGISTICS:
-        "factories, warehouses, data centres, quarries, waste facilities",
-    Category.ENERGY_RENEWABLES:
-        "solar arrays, wind turbines, substations, grid connections",
+    Category.DWELLING_NEW: "one or more new houses built from scratch, including the garage, "
+    "driveway, wastewater treatment and site works that come with them",
+    Category.EXTENSION_ALTERATION: "work to an existing building: extensions, conversions, attic "
+    "conversions, garages, sheds, porches, boundary walls, renovations",
+    Category.APARTMENTS_MULTI_UNIT: "apartments, duplexes or a multi-unit residential scheme",
+    Category.AGRICULTURAL: "farm buildings, slatted sheds, slurry storage, glasshouses, "
+    "agricultural entrances",
+    Category.COMMERCIAL: "shops, offices, restaurants, pubs, hotels, filling stations, "
+    "childcare, and signage for them",
+    Category.INDUSTRIAL_LOGISTICS: "factories, warehouses, data centres, quarries, "
+    "waste facilities",
+    Category.ENERGY_RENEWABLES: "solar arrays, wind turbines, substations, grid connections",
     Category.TELECOMS: "masts, antennas, telecommunications structures",
-    Category.CHANGE_OF_USE:
-        "the use of an existing building changes, with little or no building work",
-    Category.CIVIC_COMMUNITY:
-        "schools, churches, health facilities, sports grounds, community halls, "
-        "and public infrastructure such as roads and footpaths",
+    Category.CHANGE_OF_USE: "the use of an existing building changes, with little or no "
+    "building work",
+    Category.CIVIC_COMMUNITY: "schools, churches, health facilities, sports grounds, "
+    "community halls, and public infrastructure such as roads and footpaths",
     Category.OTHER: "anything that fits none of the above",
 }
 
@@ -97,9 +90,7 @@ class Extraction(BaseModel):
     storey count is indistinguishable from a real one once it is in a column.
     """
 
-    category: Category = Field(
-        description="The primary development type; exactly one."
-    )
+    category: Category = Field(description="The primary development type; exactly one.")
     involves_demolition: bool = Field(
         default=False,
         description="True if any existing structure is demolished, even partially.",
@@ -117,11 +108,15 @@ class Extraction(BaseModel):
         description="True if the description flags a protected structure or ACA.",
     )
     storeys: int | None = Field(
-        default=None, ge=0, le=60,
+        default=None,
+        ge=0,
+        le=60,
         description="Height in storeys of the principal building, if stated.",
     )
     dwelling_units: int | None = Field(
-        default=None, ge=0, le=5000,
+        default=None,
+        ge=0,
+        le=5000,
         description="Number of residential units created, if stated.",
     )
 

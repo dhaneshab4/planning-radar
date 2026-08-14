@@ -20,11 +20,25 @@ and slightly stilted, and it is always true.
 That ordering matters. The alternative — return the LLM text with a warning —
 puts the burden on a reader who has no way to check. A less fluent sentence is
 a much smaller cost than a wrong one.
+
+**What the gate does not catch.** It verifies numbers and status words, so it
+is blind to invented *intent*. A live run produced "a single storey building is
+being used as a gym and the council wants to keep it that way" for a retention
+application. Every number was right and no status word appeared, so it passed —
+but the council has not decided anything; the applicant built the gym and is
+asking to keep it. The sentence attributes a position to a public body that has
+taken none.
+
+That failure is addressed in the prompt rather than the checker, because
+detecting misattributed intent mechanically means understanding the sentence,
+which is the problem the checker exists to avoid depending on. It is a real
+residual risk and is recorded here rather than smoothed over.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 
 import httpx
 
@@ -51,9 +65,26 @@ Absolute rules:
 - Use ONLY facts in the record you are given. Invent nothing.
 - Never state a number that is not in the record.
 - Never say whether it was granted, refused or decided unless the record says so.
-- No preamble, no "this application", no bullet points. Just the sentences.
+- Never describe what the council wants, thinks or intends. The applicant is \
+asking; the council has not answered. "Retention" means the applicant built \
+something already and is now seeking permission for it.
+- No preamble, no labels, no "Here are", no "Proposal:", no bullet points. \
+Output only the sentences themselves.
 - Plain words. Say "flats" not "apartment units", "knocking down" not "demolition".\
 """
+
+#: Small models narrate their own output no matter how firmly the prompt says
+#: not to. Observed live: "Here are the rewritten sentences:" and
+#: "Proposal: ... Neighbour concern: ...". Stripped here rather than by
+#: re-prompting, because a second generation costs another two seconds to fix
+#: something a regex removes exactly.
+_PREAMBLE_RE = re.compile(
+    r"^\s*(?:here (?:are|is)[^:]*:|sure[^:]*:|summary:|proposal:|rewritten[^:]*:)\s*",
+    re.I,
+)
+_INLINE_LABEL_RE = re.compile(
+    r"\b(?:neighbour concern|neighbor concern|concern|proposal|note)\s*:\s*", re.I
+)
 
 
 def _record(app: Application) -> str:
@@ -82,8 +113,9 @@ def template_summary(app: Application) -> str:
 class Summariser:
     """Generates a summary and refuses to return an unverified one."""
 
-    def __init__(self, model: str = DEFAULT_MODEL, client: httpx.Client | None = None,
-                 timeout: float = 120.0):
+    def __init__(
+        self, model: str = DEFAULT_MODEL, client: httpx.Client | None = None, timeout: float = 120.0
+    ):
         self.model = model
         self._own = client is None
         self.client = client or httpx.Client(timeout=timeout)
@@ -100,8 +132,9 @@ class Summariser:
     def __exit__(self, *exc):
         self.close()
 
-    def summarise(self, app: Application, days_left: int | None = None
-                  ) -> tuple[str, GroundednessResult | None, str]:
+    def summarise(
+        self, app: Application, days_left: int | None = None
+    ) -> tuple[str, GroundednessResult | None, str]:
         """Return (text, groundedness, source).
 
         `source` is "model", "fallback:unverified" or "fallback:unavailable", so
@@ -117,8 +150,11 @@ class Summariser:
         self.generated += 1
         # The countdown is computed by this system, not read from the record,
         # so it is declared allowed rather than treated as an invention.
-        allowed = {str(days_left), str(OBSERVATION_WINDOW_DAYS)} if days_left is not None \
+        allowed = (
+            {str(days_left), str(OBSERVATION_WINDOW_DAYS)}
+            if days_left is not None
             else {str(OBSERVATION_WINDOW_DAYS)}
+        )
         result = check(raw, app.evidence(), allowed_numbers=allowed)
         if not result.grounded:
             self.rejected += 1
@@ -140,4 +176,15 @@ class Summariser:
         }
         r = self.client.post(OLLAMA, json=payload)
         r.raise_for_status()
-        return " ".join(r.json()["message"]["content"].split()).strip()
+        return _clean(r.json()["message"]["content"])
+
+
+def _clean(text: str) -> str:
+    """Strip the scaffolding a small model wraps around its answer."""
+    text = " ".join(text.split()).strip()
+    text = _PREAMBLE_RE.sub("", text)
+    text = _INLINE_LABEL_RE.sub("", text)
+    # Models occasionally wrap the whole answer in quotes.
+    if len(text) > 1 and text[0] in "\"'" and text[-1] == text[0]:
+        text = text[1:-1]
+    return text.strip()

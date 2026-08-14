@@ -78,9 +78,20 @@ class Finding:
         return self.application.days_left(self.today)
 
     @property
-    def urgent(self) -> bool:
+    def open(self) -> bool:
         left = self.days_left
-        return left is not None and left <= 7
+        return left is not None and left >= 0
+
+    @property
+    def urgent(self) -> bool:
+        """Closing within a week — and not already closed.
+
+        The lower bound is load-bearing. Without it every expired application
+        counts as urgent, and with `--all` the headline read "475 close within
+        a week — the soonest in -2716 days".
+        """
+        left = self.days_left
+        return left is not None and 0 <= left <= 7
 
     def deadline_sentence(self) -> str:
         left = self.days_left
@@ -97,9 +108,11 @@ class Finding:
             # version said "most of the window had already passed" for every
             # lag over 14 days, which is simply untrue at 17 of 35.
             remaining = max(OBSERVATION_WINDOW_DAYS - lag, 0)
-            note = (f" It reached the public data {lag} days after the council "
-                    f"received it, leaving {remaining} of the "
-                    f"{OBSERVATION_WINDOW_DAYS} days.")
+            note = (
+                f" It reached the public data {lag} days after the council "
+                f"received it, leaving {remaining} of the "
+                f"{OBSERVATION_WINDOW_DAYS} days."
+            )
         return f"Observations close {when}, on {deadline:%-d %B %Y}.{note}"
 
 
@@ -111,6 +124,9 @@ class RadarResult:
     radius_m: int
     findings: list[Finding] = field(default_factory=list)
     searched_at: dt.date = field(default_factory=dt.date.today)
+    only_open: bool = True
+    """Whether the retrieval was filtered to the statutory window. The headline
+    must not describe an unfiltered result as 'still open for observations'."""
 
     @property
     def urgent(self) -> list[Finding]:
@@ -123,17 +139,34 @@ class RadarResult:
     def headline(self) -> str:
         n = len(self.findings)
         if n == 0:
-            return (f"No planning applications are open for observations within "
-                    f"{self.radius_m}m of {self.location.display_name}. That is not "
-                    f"the same as nothing being proposed nearby — try a wider radius.")
-        urgent = self.urgent
-        line = (f"{n} application{'s' if n != 1 else ''} near "
+            return (
+                f"No planning applications are open for observations within "
+                f"{self.radius_m}m of {self.location.display_name}. That is not "
+                f"the same as nothing being proposed nearby — try a wider radius."
+            )
+
+        still_open = [f for f in self.findings if f.open]
+        if self.only_open:
+            line = (
+                f"{n} application{'s' if n != 1 else ''} near "
                 f"{self.location.display_name} {'are' if n != 1 else 'is'} still open "
-                f"for observations.")
+                f"for observations."
+            )
+        else:
+            # Must not claim these are open: with --all most of them are not.
+            line = (
+                f"{n} application{'s' if n != 1 else ''} near "
+                f"{self.location.display_name}, of which {len(still_open)} "
+                f"{'are' if len(still_open) != 1 else 'is'} still open for observations."
+            )
+
+        urgent = self.urgent
         if urgent:
             soonest = min(f.days_left for f in urgent)
-            line += (f" {len(urgent)} close within a week — the soonest "
-                     f"{'today' if soonest == 0 else f'in {soonest} days'}.")
+            line += (
+                f" {len(urgent)} close within a week — the soonest "
+                f"{'today' if soonest == 0 else f'in {soonest} days'}."
+            )
         return line
 
 
@@ -145,18 +178,25 @@ def geocode(query: str, client: httpx.Client | None = None) -> Location | None:
     townlands, ArcGIS on Eircodes.
     """
     own = client is None
-    client = client or httpx.Client(follow_redirects=True, timeout=25,
-                                    headers={"User-Agent": USER_AGENT})
+    client = client or httpx.Client(
+        follow_redirects=True, timeout=25, headers={"User-Agent": USER_AGENT}
+    )
     try:
         try:
-            r = client.get("https://nominatim.openstreetmap.org/search",
-                           params={"q": query, "format": "json", "limit": 1,
-                                   "countrycodes": "ie"})
+            r = client.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": query, "format": "json", "limit": 1, "countrycodes": "ie"},
+            )
             hits = r.json()
             if hits:
                 h = hits[0]
-                return Location(query, float(h["lat"]), float(h["lon"]),
-                                h["display_name"].split(",")[0], "nominatim")
+                return Location(
+                    query,
+                    float(h["lat"]),
+                    float(h["lon"]),
+                    h["display_name"].split(",")[0],
+                    "nominatim",
+                )
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             log.warning("nominatim failed for %r: %s", query, exc)
 
@@ -164,13 +204,14 @@ def geocode(query: str, client: httpx.Client | None = None) -> Location | None:
             r = client.get(
                 "https://geocode.arcgis.com/arcgis/rest/services/World/"
                 "GeocodeServer/findAddressCandidates",
-                params={"SingleLine": query, "f": "json", "maxLocations": 1,
-                        "countryCode": "IRL"})
+                params={"SingleLine": query, "f": "json", "maxLocations": 1, "countryCode": "IRL"},
+            )
             cands = r.json().get("candidates", [])
             if cands:
                 c = cands[0]
-                return Location(query, c["location"]["y"], c["location"]["x"],
-                                c["address"], "arcgis")
+                return Location(
+                    query, c["location"]["y"], c["location"]["x"], c["address"], "arcgis"
+                )
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             log.warning("arcgis geocode failed for %r: %s", query, exc)
         return None
@@ -192,29 +233,47 @@ class Radar:
             except FileNotFoundError:
                 log.warning("no risk model found; deadlines only, no probabilities")
 
-    def search(self, address: str, radius_m: int = DEFAULT_RADIUS_M) -> RadarResult | None:
+    def search(
+        self, address: str, radius_m: int = DEFAULT_RADIUS_M, only_open: bool = True
+    ) -> RadarResult | None:
         location = geocode(address)
         if location is None:
             log.error("could not geocode %r", address)
             return None
-        return self.at(location, radius_m)
+        return self.at(location, radius_m, only_open=only_open)
 
-    def at(self, location: Location, radius_m: int = DEFAULT_RADIUS_M) -> RadarResult:
+    def at(
+        self,
+        location: Location,
+        radius_m: int = DEFAULT_RADIUS_M,
+        only_open: bool = True,
+    ) -> RadarResult:
+        """Retrieve and score applications near `location`.
+
+        `only_open` filters to the statutory window server-side. Turning it off
+        answers a different and also reasonable question — "what has been
+        proposed around here recently" — but it is not the default, because a
+        list mixing live deadlines with expired ones invites acting on one that
+        has already closed.
+        """
+        near = (location.latitude, location.longitude)
         with NPADB() as db:
-            apps, _ = db.open_for_observations(
-                near=(location.latitude, location.longitude), radius_m=radius_m
-            )
+            if only_open:
+                apps, _ = db.open_for_observations(near=near, radius_m=radius_m)
+            else:
+                apps, _ = db.fetch(near=near, radius_m=radius_m, limit=500)
         today = dt.date.today()
         findings = [
-            Finding(application=a, risk=self.risk.assess(a) if self.risk else None,
-                    today=today)
+            Finding(application=a, risk=self.risk.assess(a) if self.risk else None, today=today)
             for a in apps
         ]
         # Soonest deadline first: the ordering that matches what the reader has
         # to do about it. Risk ranking would bury a low-risk application closing
         # tomorrow beneath a contentious one with a month to run.
         findings.sort(key=lambda f: (f.days_left is None, f.days_left))
-        return RadarResult(location=location, radius_m=radius_m, findings=findings)
+        return RadarResult(
+            location=location, radius_m=radius_m, findings=findings, only_open=only_open
+        )
 
 
 def render(result: RadarResult, limit: int = 8) -> str:
@@ -229,8 +288,7 @@ def render(result: RadarResult, limit: int = 8) -> str:
             # summary() already renders the abstention case as "No estimate: ...",
             # so both paths are the same call.
             lines.append(f"    {f.risk.summary()}")
-        lines.append(f"    Source: {a.source}"
-                     + (f" — {a.detail_url}" if a.detail_url else ""))
+        lines.append(f"    Source: {a.source}" + (f" — {a.detail_url}" if a.detail_url else ""))
         lines.append("")
     if len(result.findings) > limit:
         lines.append(f"... and {len(result.findings) - limit} more.")

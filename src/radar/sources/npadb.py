@@ -63,11 +63,29 @@ PAGE = 1000
 #: this product has no use for — it answers questions about developments, not
 #: about people — so it is never requested in the first place.
 FIELDS = [
-    "OBJECTID", "PlanningAuthority", "ApplicationNumber", "DevelopmentDescription",
-    "DevelopmentAddress", "DevelopmentPostcode", "ApplicationStatus", "ApplicationType",
-    "Decision", "NumResidentialUnits", "AreaofSite", "FloorArea", "OneOffHouse",
-    "ReceivedDate", "DecisionDate", "DecisionDueDate", "GrantDate", "WithdrawnDate",
-    "AppealStatus", "AppealDecision", "AppealRefNumber", "LinkAppDetails", "ETL_DATE",
+    "OBJECTID",
+    "PlanningAuthority",
+    "ApplicationNumber",
+    "DevelopmentDescription",
+    "DevelopmentAddress",
+    "DevelopmentPostcode",
+    "ApplicationStatus",
+    "ApplicationType",
+    "Decision",
+    "NumResidentialUnits",
+    "AreaofSite",
+    "FloorArea",
+    "OneOffHouse",
+    "ReceivedDate",
+    "DecisionDate",
+    "DecisionDueDate",
+    "GrantDate",
+    "WithdrawnDate",
+    "AppealStatus",
+    "AppealDecision",
+    "AppealRefNumber",
+    "LinkAppDetails",
+    "ETL_DATE",
 ]
 
 
@@ -177,14 +195,16 @@ class NPADB:
         }
         if near is not None:
             lat, lon = near
-            params.update({
-                "geometry": f"{lon},{lat}",  # ArcGIS takes x,y — longitude first
-                "geometryType": "esriGeometryPoint",
-                "inSR": 4326,
-                "spatialRel": "esriSpatialRelIntersects",
-                "distance": radius_m,
-                "units": "esriSRUnit_Meter",
-            })
+            params.update(
+                {
+                    "geometry": f"{lon},{lat}",  # ArcGIS takes x,y — longitude first
+                    "geometryType": "esriGeometryPoint",
+                    "inSR": 4326,
+                    "spatialRel": "esriSpatialRelIntersects",
+                    "distance": radius_m,
+                    "units": "esriSRUnit_Meter",
+                }
+            )
 
         apps: list[Application] = []
         offset, truncated = 0, False

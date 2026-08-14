@@ -1,0 +1,60 @@
+{
+ "applications": 200,
+ "cases": 1210,
+ "detection_rate": 0.9876543209876543,
+ "false_positive_rate": 0.0,
+ "true_positives": 800,
+ "false_negatives": 10,
+ "true_negatives": 400,
+ "false_positives": 0,
+ "by_kind": {
+  "faithful_template": {
+   "n": 200,
+   "flagged": 0,
+   "flag_rate": 0.0
+  },
+  "invented_storeys": {
+   "n": 200,
+   "flagged": 198,
+   "flag_rate": 0.99
+  },
+  "invented_units": {
+   "n": 200,
+   "flagged": 198,
+   "flag_rate": 0.99
+  },
+  "invented_units_as_word": {
+   "n": 200,
+   "flagged": 196,
+   "flag_rate": 0.98
+  },
+  "invented_count_abbreviated": {
+   "n": 200,
+   "flagged": 198,
+   "flag_rate": 0.99
+  },
+  "harmless_paraphrase": {
+   "n": 200,
+   "flagged": 0,
+   "flag_rate": 0.0
+  },
+  "invented_decision": {
+   "n": 5,
+   "flagged": 5,
+   "flag_rate": 1.0
+  },
+  "invented_refusal": {
+   "n": 5,
+   "flagged": 5,
+   "flag_rate": 1.0
+  }
+ },
+ "example_misses": [
+  "[invented_units_as_word] Street and nos. 27 - 31 John Street... Recorded decision: N/A. It provides six apartments.",
+  "[invented_storeys] OF 65 X 3 BEDROOM HOUSES &... Recorded decision: N/A. The building will be 7 storeys tall.",
+  "[invented_units] OUSING MIX OF 65 X 3 BEDROOM HOUSES &... Recorded decision: N/A. It provides 7 apartments.",
+  "[invented_units_as_word] ING MIX OF 65 X 3 BEDROOM HOUSES &... Recorded decision: N/A. It provides nine apartments.",
+  "[invented_count_abbreviated]  MIX OF 65 X 3 BEDROOM HOUSES &... Recorded decision: N/A. The scheme has 7 no. dwellings."
+ ],
+ "example_false_alarms": []
+}

@@ -73,23 +73,28 @@ def main():
         train = pd.concat([train, take])
 
     def pairs(frame):
-        return [[int(o), t] for o, t in
-                zip(frame.OBJECTID, frame.DevelopmentDescription, strict=True)]
+        return [
+            [int(o), t] for o, t in zip(frame.OBJECTID, frame.DevelopmentDescription, strict=True)
+        ]
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({
-        "seed": SEED,
-        "test": pairs(test),
-        "train": pairs(train),
-        "boosted_counts": boosted,
-    }))
+    OUT.write_text(
+        json.dumps(
+            {
+                "seed": SEED,
+                "test": pairs(test),
+                "train": pairs(train),
+                "boosted_counts": boosted,
+            }
+        )
+    )
 
     assert not (set(test.OBJECTID) & set(train.OBJECTID)), "test/train overlap"
     print(f"test  {len(test):>5}  (uniform random — the honest evaluation set)")
-    print(f"train {len(train):>5}  ({N_RANDOM} random + {len(train)-N_RANDOM} boosted)")
+    print(f"train {len(train):>5}  ({N_RANDOM} random + {len(train) - N_RANDOM} boosted)")
     for g, n in boosted.items():
         print(f"    boost {g:<12} {n:>4}")
-    print(f"total to label: {len(test)+len(train):,}  ->  {OUT}")
+    print(f"total to label: {len(test) + len(train):,}  ->  {OUT}")
 
 
 if __name__ == "__main__":

@@ -50,9 +50,19 @@ TEST_YEAR = 2025
 EXCLUDED_YEARS = (2026,)
 
 COLUMNS = [
-    "OBJECTID", "PlanningAuthority", "ApplicationNumber", "ApplicationType",
-    "DevelopmentDescription", "ReceivedDate", "Decision", "NumResidentialUnits",
-    "AreaofSite", "FloorArea", "OneOffHouse", "latitude", "longitude",
+    "OBJECTID",
+    "PlanningAuthority",
+    "ApplicationNumber",
+    "ApplicationType",
+    "DevelopmentDescription",
+    "ReceivedDate",
+    "Decision",
+    "NumResidentialUnits",
+    "AreaofSite",
+    "FloorArea",
+    "OneOffHouse",
+    "latitude",
+    "longitude",
 ]
 
 
@@ -128,13 +138,13 @@ def load() -> pd.DataFrame:
     df["desc_len"] = df.desc.str.len()
     df["desc_words"] = df.desc.str.split().str.len()
 
-    log.info("loaded %d labelled applications (%.2f%% refused)",
-             len(df), 100 * df.label.mean())
+    log.info("loaded %d labelled applications (%.2f%% refused)", len(df), 100 * df.label.mean())
     return df
 
 
 def split(df: pd.DataFrame) -> tuple[Split, Split, Split]:
     """Train / calibrate / test, by year of receipt."""
+
     def make(mask) -> Split:
         f = df[mask].copy()
         return Split(frame=f, text=f.desc, y=f.label.to_numpy())
@@ -147,10 +157,15 @@ def split(df: pd.DataFrame) -> tuple[Split, Split, Split]:
     for name, s in (("train", train), ("valid", valid), ("test", test)):
         if len(s) == 0:
             raise ValueError(f"{name} split is empty — check the year boundaries")
-        log.info("%-6s %7d rows  %.2f%% refused  (%s)",
-                 name, len(s), 100 * s.base_rate,
-                 f"<= {TRAIN_MAX_YEAR}" if name == "train"
-                 else str(VALID_YEAR if name == "valid" else TEST_YEAR))
+        log.info(
+            "%-6s %7d rows  %.2f%% refused  (%s)",
+            name,
+            len(s),
+            100 * s.base_rate,
+            f"<= {TRAIN_MAX_YEAR}"
+            if name == "train"
+            else str(VALID_YEAR if name == "valid" else TEST_YEAR),
+        )
     return train, valid, test
 
 
@@ -207,6 +222,7 @@ def structured_features(
         "has_coords": f.latitude.notna().astype(int),
     }
     names = list(blocks) + type_columns
-    X = np.column_stack([np.asarray(v, dtype=float) for v in blocks.values()]
-                        + [types.to_numpy(dtype=float)])
+    X = np.column_stack(
+        [np.asarray(v, dtype=float) for v in blocks.values()] + [types.to_numpy(dtype=float)]
+    )
     return X, names

@@ -67,9 +67,13 @@ def test_invalid_and_withdrawn_are_not_refusals():
     An application killed by a defective site notice says nothing about whether
     the development was acceptable.
     """
-    for raw in ("APPLICATION DECLARED INVALID", "Invalid - Site Notice",
-                "WITHDRAW THE APPLICATION", "Declared Withdrawn",
-                "App withdrawn as no AI recd in 6 months"):
+    for raw in (
+        "APPLICATION DECLARED INVALID",
+        "Invalid - Site Notice",
+        "WITHDRAW THE APPLICATION",
+        "Declared Withdrawn",
+        "App withdrawn as no AI recd in 6 months",
+    ):
         assert classify(raw) is not Outcome.REFUSED
         assert binary_label(raw) is None
         assert not is_merit_decision(raw)
@@ -93,10 +97,12 @@ def test_trailing_padding_is_irrelevant():
 
 def test_split_decisions_are_not_forced_into_a_binary():
     """Genuinely both. Assigning either side would corrupt the base rate."""
-    for raw in ("GRANT PERMISSION & REFUSE PERMISSION",
-                "Grant Permission & Refuse Retention",
-                "REFUSE PERMISSION & GRANT RETENTION",
-                "SPLIT DECISION(PERMISSION & REFUSAL)"):
+    for raw in (
+        "GRANT PERMISSION & REFUSE PERMISSION",
+        "Grant Permission & Refuse Retention",
+        "REFUSE PERMISSION & GRANT RETENTION",
+        "SPLIT DECISION(PERMISSION & REFUSAL)",
+    ):
         assert classify(raw) is Outcome.SPLIT
         assert binary_label(raw) is None
 
@@ -133,17 +139,19 @@ def test_withdrawn_duration_application_is_withdrawn():
 
 
 def test_requests_for_information_are_not_decisions():
-    for raw in ("REQUEST ADDITIONAL INFORMATION", "ADDITIONAL INFORMATION",
-                "Seek Clarification of Additional Information",
-                "DECISION QUASHED BY HIGH COURT"):
+    for raw in (
+        "REQUEST ADDITIONAL INFORMATION",
+        "ADDITIONAL INFORMATION",
+        "Seek Clarification of Additional Information",
+        "DECISION QUASHED BY HIGH COURT",
+    ):
         assert classify(raw) is Outcome.PROCEDURAL
         assert not is_merit_decision(raw)
 
 
 def test_referral_is_not_read_as_a_refusal():
-    """"REFERRED" starts with "REF"; it must not trip the refusal tokens."""
-    assert classify("Referred to An Coimisiún Pleanála for Determination") \
-        is Outcome.PROCEDURAL
+    """ "REFERRED" starts with "REF"; it must not trip the refusal tokens."""
+    assert classify("Referred to An Coimisiún Pleanála for Determination") is Outcome.PROCEDURAL
 
 
 def test_blank_and_na_are_no_decision():

@@ -48,13 +48,17 @@ class Report:
     2.0 means the flagged tenth contains twice as many refusals as chance."""
 
     def row(self) -> str:
-        return (f"{self.name:<26}{self.n:>8,}{self.base_rate:>9.3f}{self.roc_auc:>9.3f}"
-                f"{self.pr_auc:>9.3f}{self.brier:>9.4f}{self.ece:>8.4f}{self.lift_at_10:>8.2f}")
+        return (
+            f"{self.name:<26}{self.n:>8,}{self.base_rate:>9.3f}{self.roc_auc:>9.3f}"
+            f"{self.pr_auc:>9.3f}{self.brier:>9.4f}{self.ece:>8.4f}{self.lift_at_10:>8.2f}"
+        )
 
     @staticmethod
     def header() -> str:
-        return (f"{'model':<26}{'n':>8}{'base':>9}{'ROC-AUC':>9}{'PR-AUC':>9}"
-                f"{'Brier':>9}{'ECE':>8}{'lift@10':>8}")
+        return (
+            f"{'model':<26}{'n':>8}{'base':>9}{'ROC-AUC':>9}{'PR-AUC':>9}"
+            f"{'Brier':>9}{'ECE':>8}{'lift@10':>8}"
+        )
 
 
 def expected_calibration_error(

@@ -485,3 +485,16 @@
 {"OBJECTID": 125150, "model": "llama3.1:8b", "category": "agricultural", "involves_demolition": true, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
 {"OBJECTID": 2139, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": true, "is_retention": false, "protected_structure": false, "storeys": 2, "dwelling_units": 20}
 {"OBJECTID": 339497, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": 3, "dwelling_units": 1}
+{"OBJECTID": 203496, "model": "llama3.1:8b", "category": "change_of_use", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 213149, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 268978, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 94078, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 141300, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 141463, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 326277, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 207683, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 439047, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 490739, "model": "llama3.1:8b", "category": "agricultural", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 53687, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 175953, "model": "llama3.1:8b", "category": "dwelling_new", "involves_demolition": false, "is_retention": false, "protected_structure": false, "storeys": null, "dwelling_units": null}
+{"OBJECTID": 336654, "model": "llama3.1:8b", "category": "extension_alteration", "involves_demolition": false, "is_retention": true, "protected_structure": false, "storeys": null, "dwelling_units": null}

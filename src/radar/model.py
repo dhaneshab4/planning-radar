@@ -148,8 +148,7 @@ class Application:
 
 
 # ------------------------------------------------------------------ parsing
-_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d %b %Y",
-                 "%Y-%m-%dT%H:%M:%S")
+_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d %b %Y", "%Y-%m-%dT%H:%M:%S")
 
 
 def parse_date(value: str | None) -> dt.date | None:

@@ -54,7 +54,7 @@ def _page(client: httpx.Client, last_oid: int, retries: int = 4) -> list[dict]:
         except Exception as exc:
             if attempt == retries - 1:
                 raise
-            wait = 2 ** attempt
+            wait = 2**attempt
             log.warning("page after oid=%d failed (%s); retrying in %ds", last_oid, exc, wait)
             time.sleep(wait)
     return []
@@ -83,8 +83,9 @@ def harvest(out: Path = OUT, limit: int | None = None) -> Path:
             pages += 1
             if pages % 25 == 0:
                 rate = len(rows) / max(time.time() - started, 1)
-                log.info("%d pages, %d rows, %.0f rows/s (oid %d)",
-                         pages, len(rows), rate, last_oid)
+                log.info(
+                    "%d pages, %d rows, %.0f rows/s (oid %d)", pages, len(rows), rate, last_oid
+                )
             if limit and len(rows) >= limit:
                 break
 
@@ -95,8 +96,14 @@ def harvest(out: Path = OUT, limit: int | None = None) -> Path:
         df[col] = pd.to_datetime(df[col], unit="ms", errors="coerce", utc=True).dt.date
 
     df.to_parquet(out, index=False)
-    log.info("wrote %s: %d rows, %d cols, %.1f MB in %.0fs",
-             out, len(df), len(df.columns), out.stat().st_size / 1e6, time.time() - started)
+    log.info(
+        "wrote %s: %d rows, %d cols, %.1f MB in %.0fs",
+        out,
+        len(df),
+        len(df.columns),
+        out.stat().st_size / 1e6,
+        time.time() - started,
+    )
     return out
 
 

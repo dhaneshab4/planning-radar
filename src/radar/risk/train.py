@@ -50,9 +50,7 @@ def _fit_logistic(X, y, **kw) -> LogisticRegression:
     # class_weight balanced: with a 13% positive rate an unweighted fit puts
     # almost all its effort into the majority class and produces a model that
     # ranks poorly at the top, which is the only part anyone looks at.
-    return LogisticRegression(
-        max_iter=2000, class_weight="balanced", **kw
-    ).fit(X, y)
+    return LogisticRegression(max_iter=2000, class_weight="balanced", **kw).fit(X, y)
 
 
 def run(quick: bool = False) -> list[Report]:
@@ -66,12 +64,10 @@ def run(quick: bool = False) -> list[Report]:
     reports: list[Report] = []
 
     # -- 0. base rate ------------------------------------------------------
-    reports.append(evaluate("0 base rate",
-                            test.y, np.full(len(test), train.base_rate)))
+    reports.append(evaluate("0 base rate", test.y, np.full(len(test), train.base_rate)))
 
     # -- 1. authority rate only -------------------------------------------
-    reports.append(evaluate("1 authority rate",
-                            test.y, authority.transform(test.frame.authority)))
+    reports.append(evaluate("1 authority rate", test.y, authority.transform(test.frame.authority)))
 
     # -- 2. structured features -------------------------------------------
     Xtr, names = structured_features(train, authority)
@@ -91,8 +87,11 @@ def run(quick: bool = False) -> list[Report]:
     # Word 1-2 grams: planning prose is formulaic and the informative signal is
     # phrases ("retention of", "material contravention"), not single words.
     tfidf = TfidfVectorizer(
-        max_features=60_000, ngram_range=(1, 2), min_df=5,
-        strip_accents="unicode", sublinear_tf=True,
+        max_features=60_000,
+        ngram_range=(1, 2),
+        min_df=5,
+        strip_accents="unicode",
+        sublinear_tf=True,
     )
     t0 = time.time()
     Ttr = tfidf.fit_transform(train.text)
@@ -100,6 +99,7 @@ def run(quick: bool = False) -> list[Report]:
     log.info("tf-idf: %d features in %.1fs", Ttr.shape[1], time.time() - t0)
 
     from scipy.sparse import csr_matrix, hstack
+
     Ctr = hstack([csr_matrix(Xtr_s), Ttr]).tocsr()
     Cva = hstack([csr_matrix(Xva_s), Tva]).tocsr()
     Cte = hstack([csr_matrix(Xte_s), Tte]).tocsr()
@@ -159,12 +159,21 @@ def _top_terms(tfidf, model, n_structured: int, k: int = 12):
 
 def _persist(tfidf, model, iso, scaler, authority, names):
     import pickle
+
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     path = ARTIFACTS / "refusal_risk.pkl"
     with path.open("wb") as fh:
-        pickle.dump({"tfidf": tfidf, "model": model, "calibrator": iso,
-                     "scaler": scaler, "authority": authority,
-                     "feature_names": names}, fh)
+        pickle.dump(
+            {
+                "tfidf": tfidf,
+                "model": model,
+                "calibrator": iso,
+                "scaler": scaler,
+                "authority": authority,
+                "feature_names": names,
+            },
+            fh,
+        )
     log.info("saved %s (%.1f MB)", path, path.stat().st_size / 1e6)
 
 

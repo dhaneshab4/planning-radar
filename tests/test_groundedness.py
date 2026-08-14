@@ -28,12 +28,14 @@ APP = Application(
     source="Dublin City Council",
     reference="WEB2740/26",
     address="3, Sandford Gardens, Dublin 8, D08R3K0",
-    description=("Construction of a part two-storey, part first-floor side "
-                 "extension; a first floor rear extension."),
+    description=(
+        "Construction of a part two-storey, part first-floor side "
+        "extension; a first floor rear extension."
+    ),
     received=dt.date(2026, 7, 30),
 )
 EVIDENCE = APP.evidence()
-ALLOWED = {"20", "35"}     # the computed countdown and the statutory window
+ALLOWED = {"20", "35"}  # the computed countdown and the statutory window
 
 
 def grounded(text: str) -> bool:
@@ -96,8 +98,9 @@ def test_abbreviated_counts_are_not_split_apart():
     so the quantity was never checked — on the single most common way Irish
     planning applications state a count.
     """
-    assert split_sentences("3 no. two-storey blocks are proposed.") == \
-        ["3 no. two-storey blocks are proposed."]
+    assert split_sentences("3 no. two-storey blocks are proposed.") == [
+        "3 no. two-storey blocks are proposed."
+    ]
     assert not grounded("3 no. two-storey blocks are proposed.")
 
 
@@ -112,19 +115,67 @@ def test_invented_decisions_are_caught():
     assert not grounded("This was refused by the council.")
 
 
+def test_a_description_referencing_a_prior_grant_is_not_a_false_alarm():
+    """Regression: descriptions cite earlier permissions constantly.
+
+    "CHANGE OF HOUSE TYPE GRANTED UNDER PLANNING REF 05/123" made every
+    faithful summary quoting it fail, at an 8% false-positive rate. A status
+    word is now supported by its exact form in the description as well as by
+    its stem in a status field.
+    """
+    prior = Application(
+        source="Donegal County Council",
+        reference="Y/26",
+        address="A field",
+        description="CHANGE OF HOUSE TYPE GRANTED UNDER PLANNING REF 05/123.",
+        received=dt.date(2026, 1, 1),
+    )
+    assert check(
+        "The house type granted under a previous permission is changing.", prior.evidence()
+    ).grounded
+
+
+def test_refuse_storage_does_not_validate_a_claimed_refusal():
+    """The asymmetry that makes the previous test safe.
+
+    "Refuse" is household waste in planning prose. Stem matching on the
+    description would let a bin store back a fabricated refusal — exact-word
+    matching does not, because "refuse" is not "refused".
+    """
+    bins = Application(
+        source="Dublin City Council",
+        reference="Z/26",
+        address="1 Test St",
+        description="Provision of a refuse storage area and bicycle parking.",
+        received=dt.date(2026, 1, 1),
+    )
+    assert not check("The application was refused.", bins.evidence()).grounded
+
+
 def test_a_real_decision_is_accepted():
     decided = Application(
-        source="Dublin City Council", reference="X/26", address="1 Test St",
-        description="A shed.", received=dt.date(2026, 1, 1), decision="GRANT PERMISSION",
+        source="Dublin City Council",
+        reference="X/26",
+        address="1 Test St",
+        description="A shed.",
+        received=dt.date(2026, 1, 1),
+        decision="GRANT PERMISSION",
     )
     assert check("Permission was granted.", decided.evidence()).grounded
 
 
 # ------------------------------------------------------------------ mechanics
-@pytest.mark.parametrize("raw,expected", [
-    ("1,200", "1200"), ("12", "12"), ("3.0", "3"), ("twelve", "12"),
-    ("Single", "1"), ("thirty", "30"),
-])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("1,200", "1200"),
+        ("12", "12"),
+        ("3.0", "3"),
+        ("twelve", "12"),
+        ("Single", "1"),
+        ("thirty", "30"),
+    ],
+)
 def test_number_normalisation(raw, expected):
     assert normalise_number(raw) == expected
 
@@ -136,7 +187,7 @@ def test_quantity_set_is_stricter_than_the_permissive_set():
     the permissive set. It must not be available to back a storey count.
     """
     assert quantity_numbers(EVIDENCE) < evidence_numbers(EVIDENCE)
-    assert "7" in evidence_numbers(EVIDENCE)          # month 07
+    assert "7" in evidence_numbers(EVIDENCE)  # month 07
     assert "7" not in quantity_numbers(EVIDENCE)
     assert not grounded("A 7 storey block is proposed.")
 
@@ -154,5 +205,37 @@ def test_lexical_support_is_reported_not_gated():
     against 0.40 for the faithful summary.
     """
     invented = check("A 12 storey tower will replace the building.", EVIDENCE)
-    assert not invented.grounded            # caught on numbers
-    assert invented.lexical_support > 0.0   # despite scoring well lexically
+    assert not invented.grounded  # caught on numbers
+    assert invented.lexical_support > 0.0  # despite scoring well lexically
+
+
+# ------------------------------------------------------------ output cleaning
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        # Observed live: the 3B narrates its own output despite the prompt.
+        (
+            "Here are the rewritten sentences: A new lift will be installed.",
+            "A new lift will be installed.",
+        ),
+        (
+            "Proposal: Demolish garages. Neighbour concern: No. 26 is protected.",
+            "Demolish garages. No. 26 is protected.",
+        ),
+        ("Sure, here you go: A shed.", "A shed."),
+        ('"A quoted summary."', "A quoted summary."),
+        ("A normal summary with no preamble.", "A normal summary with no preamble."),
+    ],
+)
+def test_model_scaffolding_is_stripped(raw, expected):
+    from radar.llm.summarise import _clean
+
+    assert _clean(raw) == expected
+
+
+def test_cleaning_does_not_eat_real_content():
+    """The label patterns must not match ordinary prose."""
+    from radar.llm.summarise import _clean
+
+    text = "The site is near a road. Concerns were raised about parking."
+    assert _clean(text) == text

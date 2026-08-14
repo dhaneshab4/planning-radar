@@ -53,9 +53,20 @@ def device() -> torch.device:
 #: Written as words-or-digits because councils write "two storey" as often as
 #: "2 storey", and "2no." / "2 no." / "2 No." all appear for unit counts.
 _WORD_NUMBERS = {
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
-    "single": 1, "double": 2,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "single": 1,
+    "double": 2,
 }
 _NUM = r"(\d{1,4}|" + "|".join(_WORD_NUMBERS) + r")"
 
@@ -70,7 +81,9 @@ _STOREY_RE = re.compile(rf"{_NUM}[\s\-]*(?:no\.?\s*)?stor(?:e?y|ies)", re.I)
 _HALF_STOREY_RE = re.compile(r"one\s+and\s+a\s+half\s+stor(?:e?y|ies)", re.I)
 _UNIT_RE = re.compile(
     rf"{_NUM}\s*(?:no\.?|number|nr\.?)?\s*"
-    r"(?:apartments?|dwellings?|houses?|units?|duplexes?)", re.I)
+    r"(?:apartments?|dwellings?|houses?|units?|duplexes?)",
+    re.I,
+)
 
 
 def _to_int(token: str) -> int | None:
@@ -91,8 +104,7 @@ def extract_numbers(text: str) -> tuple[int | None, int | None]:
     if _HALF_STOREY_RE.search(text):
         storeys.append(1)
     units = [v for m in _UNIT_RE.finditer(text) if (v := _to_int(m.group(1)))]
-    return (max(storeys) if storeys else None,
-            max(units) if units else None)
+    return (max(storeys) if storeys else None, max(units) if units else None)
 
 
 # ------------------------------------------------------------------ the model
@@ -125,9 +137,7 @@ class MultiTaskExtractor(nn.Module):
         self.category_head = nn.Linear(hidden, len(CATEGORIES))
         # One 2-class head per boolean rather than a single multi-label output,
         # so each keeps its own decision threshold and calibration.
-        self.boolean_heads = nn.ModuleDict(
-            {name: nn.Linear(hidden, 2) for name in BOOLEAN_FIELDS}
-        )
+        self.boolean_heads = nn.ModuleDict({name: nn.Linear(hidden, 2) for name in BOOLEAN_FIELDS})
 
     def forward(self, input_ids, attention_mask):
         out = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
@@ -153,27 +163,31 @@ class Student:
     def predict(self, texts: list[str], batch_size: int = 64) -> list[StudentPrediction]:
         results: list[StudentPrediction] = []
         for start in range(0, len(texts), batch_size):
-            chunk = texts[start:start + batch_size]
-            batch = self.tokenizer(chunk, truncation=True, max_length=MAX_TOKENS,
-                                   padding=True, return_tensors="pt").to(self.device)
+            chunk = texts[start : start + batch_size]
+            batch = self.tokenizer(
+                chunk, truncation=True, max_length=MAX_TOKENS, padding=True, return_tensors="pt"
+            ).to(self.device)
             out = self.model(batch["input_ids"], batch["attention_mask"])
             cat_probs = torch.softmax(out["category"], dim=-1).cpu().numpy()
             bools = {n: out[n].argmax(-1).cpu().numpy() for n in BOOLEAN_FIELDS}
             for i, text in enumerate(chunk):
                 storeys, units = extract_numbers(text)
-                results.append(StudentPrediction(
-                    category=CATEGORIES[int(cat_probs[i].argmax())],
-                    category_confidence=float(cat_probs[i].max()),
-                    involves_demolition=bool(bools["involves_demolition"][i]),
-                    is_retention=bool(bools["is_retention"][i]),
-                    protected_structure=bool(bools["protected_structure"][i]),
-                    storeys=storeys,
-                    dwelling_units=units,
-                ))
+                results.append(
+                    StudentPrediction(
+                        category=CATEGORIES[int(cat_probs[i].argmax())],
+                        category_confidence=float(cat_probs[i].max()),
+                        involves_demolition=bool(bools["involves_demolition"][i]),
+                        is_retention=bool(bools["is_retention"][i]),
+                        protected_structure=bool(bools["protected_structure"][i]),
+                        storeys=storeys,
+                        dwelling_units=units,
+                    )
+                )
         return results
 
     def save(self, path):
         from pathlib import Path
+
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)
         torch.save(self.model.state_dict(), path / "student.pt")
@@ -185,6 +199,7 @@ class Student:
         from pathlib import Path
 
         from transformers import AutoTokenizer
+
         path = Path(path)
         model = MultiTaskExtractor()
         model.load_state_dict(torch.load(path / "student.pt", map_location="cpu"))

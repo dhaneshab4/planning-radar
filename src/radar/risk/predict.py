@@ -76,8 +76,10 @@ class RiskAssessment:
             shape = "lower than usual"
         else:
             shape = "about average"
-        return (f"Roughly {pct:.0f}% chance of refusal — {shape} for this authority, "
-                f"which refuses {base:.0f}% of applications.")
+        return (
+            f"Roughly {pct:.0f}% chance of refusal — {shape} for this authority, "
+            f"which refuses {base:.0f}% of applications."
+        )
 
 
 class RiskModel:
@@ -85,9 +87,7 @@ class RiskModel:
 
     def __init__(self, path: Path = MODEL_PATH):
         if not path.exists():
-            raise FileNotFoundError(
-                f"{path} not found — run `python -m radar.risk.train` first"
-            )
+            raise FileNotFoundError(f"{path} not found — run `python -m radar.risk.train` first")
         with path.open("rb") as fh:
             a = pickle.load(fh)
         self.tfidf = a["tfidf"]
@@ -112,8 +112,7 @@ class RiskModel:
         auth_rate = self.authority.transform(_series([app.source]))[0]
 
         def abstain(reason: str) -> RiskAssessment:
-            return RiskAssessment(None, auth_rate, corpus_rate,
-                                  abstained=True, reason=reason)
+            return RiskAssessment(None, auth_rate, corpus_rate, abstained=True, reason=reason)
 
         if not known_authority:
             return abstain(
@@ -188,11 +187,13 @@ class RiskModel:
 
 def _normalise_type(value: str | None) -> str:
     from radar.risk.dataset import normalise_type
+
     return normalise_type(value)
 
 
 def _series(values):
     import pandas as pd
+
     return pd.Series(values)
 
 

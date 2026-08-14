@@ -90,8 +90,13 @@ def test_evidence_never_includes_applicant_identity():
     not needed to answer "what is being built near me" and must not leak into
     generated text, so they never enter the evidence dictionary.
     """
-    app = make(raw={"ApplicantForename": "Jane", "ApplicantSurname": "Doe",
-                    "ApplicantAddress": "12 Somewhere Lane"})
+    app = make(
+        raw={
+            "ApplicantForename": "Jane",
+            "ApplicantSurname": "Doe",
+            "ApplicantAddress": "12 Somewhere Lane",
+        }
+    )
     blob = str(app.evidence()).lower()
     for leak in ("jane", "doe", "somewhere lane", "applicant"):
         assert leak not in blob
@@ -103,14 +108,17 @@ def test_decision_is_not_collapsed_into_a_boolean():
     assert make(decision=None).decision is None
 
 
-@pytest.mark.parametrize("text,expected", [
-    ("2026-07-30", dt.date(2026, 7, 30)),
-    ("30/07/2026", dt.date(2026, 7, 30)),
-    ("2026-07-30T00:00:00", dt.date(2026, 7, 30)),
-    ("", None),
-    (None, None),
-    ("not a date", None),
-])
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("2026-07-30", dt.date(2026, 7, 30)),
+        ("30/07/2026", dt.date(2026, 7, 30)),
+        ("2026-07-30T00:00:00", dt.date(2026, 7, 30)),
+        ("", None),
+        (None, None),
+        ("not a date", None),
+    ],
+)
 def test_parse_date_returns_none_rather_than_guessing(text, expected):
     assert parse_date(text) == expected
 

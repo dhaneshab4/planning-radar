@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# The exact commands CI runs. Kept identical on purpose: a hook that checks
+# something weaker than CI is a hook that lets red builds through.
+#
+# The interpreter is resolved rather than assumed. An earlier version defaulted
+# to `python`, which does not exist on this machine — every command failed with
+# "command not found" and the hook still reported success, which is the one
+# behaviour a pre-commit hook must never have.
+set -euo pipefail
+
+PY="${PYTHON:-}"
+if [ -z "$PY" ]; then
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1; then PY="$candidate"; break; fi
+  done
+fi
+if [ -z "$PY" ] || ! command -v "$PY" >/dev/null 2>&1; then
+  echo "pre-commit: no Python interpreter found (set PYTHON=/path/to/python)" >&2
+  exit 1
+fi
+if ! "$PY" -c "import ruff" >/dev/null 2>&1 && ! "$PY" -m ruff --version >/dev/null 2>&1; then
+  echo "pre-commit: ruff not available to $PY (pip install -e '.[dev]')" >&2
+  exit 1
+fi
+
+echo "pre-commit: using $($PY -c 'import sys; print(sys.executable)')"
+"$PY" -m ruff check src tests scripts eval
+"$PY" -m ruff format --check src tests scripts eval
+"$PY" -m pytest tests -q

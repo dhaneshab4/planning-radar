@@ -1,4 +1,5 @@
 """Run the teacher over the sampled descriptions. Resumable; safe to re-run."""
+
 import json
 import logging
 import sys

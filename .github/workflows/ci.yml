@@ -1,0 +1,66 @@
+name: CI
+
+# Two jobs, split by what they need. `checks` runs on every push and touches
+# no network and no model — it is the gate that must always be green. `eval`
+# talks to the live planning service, so it is allowed to fail without blocking
+# a merge: an outage in a government feed is not a defect in this repository.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      # Same invocations as .githooks/pre-commit. A CI that runs different
+      # commands from the ones used locally is a CI that goes red on things
+      # nobody could have caught before pushing.
+      - name: Lint
+        run: ruff check src tests scripts eval
+
+      - name: Format check
+        run: ruff format --check src tests scripts eval
+
+      - name: Tests
+        run: pytest tests -q
+
+  eval:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      # Fails the job below 95% detection or above 5% false positives. The
+      # thresholds sit under the measured 98.8% / 0.0% with enough headroom to
+      # absorb feed drift, and close enough to catch a real regression.
+      - name: Groundedness evaluation
+        run: python eval/groundedness_eval.py --n 150
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: groundedness-report
+          path: eval/groundedness_report.json

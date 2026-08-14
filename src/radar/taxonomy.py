@@ -107,8 +107,17 @@ def normalise(value: str | None) -> str:
 # Token groups. Written as substring probes because the 25-character truncation
 # means the tail of a value is frequently missing — anchoring on the prefix is
 # the only thing that survives it.
-_GRANT = ("GRANT", "GRNT", "APPROVE", "APPROVAL", "APPROVED", "CONDITIONAL",
-          "UNCONDITIONAL", "PERMISSION GRANTED", "GRANTED")
+_GRANT = (
+    "GRANT",
+    "GRNT",
+    "APPROVE",
+    "APPROVAL",
+    "APPROVED",
+    "CONDITIONAL",
+    "UNCONDITIONAL",
+    "PERMISSION GRANTED",
+    "GRANTED",
+)
 _REFUSE = ("REFUSE", "REFUSAL", "REFUSED", "DISAPPROVE", "REJECTED")
 
 
@@ -179,13 +188,34 @@ def classify(decision: str | None) -> Outcome:
         return Outcome.DURATION
 
     # 5. Procedural steps that are not decisions at all.
-    if _has(t, ("REQUEST", "CLARIFICATION", "ADDITIONAL INFORMATION",
-                "REVISED DRAWINGS", "REVISED PUBLIC NOTICE", "REVISED NEWSPAPER",
-                "COMPLIANCE", "PAC ", "FILE CLOSED", "QUASHED", "RETURNED APPLICATION",
-                "PRECLUDED", "CANNOT BE CONSIDERED", "NO FEE", "REDIII",
-                "TIME EXTENSION", "EXTENSION OF TIME", "REFERRED TO", "REPORT RETURNED",
-                "DECISION TO BE MADE BY OTHER BODY", "ADDITIONS/REVISIONS",
-                "S179A PROCESS COMPLETE", "FURTHER PARTICULARS")):
+    if _has(
+        t,
+        (
+            "REQUEST",
+            "CLARIFICATION",
+            "ADDITIONAL INFORMATION",
+            "REVISED DRAWINGS",
+            "REVISED PUBLIC NOTICE",
+            "REVISED NEWSPAPER",
+            "COMPLIANCE",
+            "PAC ",
+            "FILE CLOSED",
+            "QUASHED",
+            "RETURNED APPLICATION",
+            "PRECLUDED",
+            "CANNOT BE CONSIDERED",
+            "NO FEE",
+            "REDIII",
+            "TIME EXTENSION",
+            "EXTENSION OF TIME",
+            "REFERRED TO",
+            "REPORT RETURNED",
+            "DECISION TO BE MADE BY OTHER BODY",
+            "ADDITIONS/REVISIONS",
+            "S179A PROCESS COMPLETE",
+            "FURTHER PARTICULARS",
+        ),
+    ):
         return Outcome.PROCEDURAL
 
     # 6. Genuinely mixed decisions: one element granted, another refused.

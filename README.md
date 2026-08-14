@@ -1,0 +1,154 @@
+# Planning Radar
+
+A grounded assistant for Irish planning applications. It answers two questions
+about an address — **what is being proposed near here, and how long is left to
+object** — and adds a third that nobody can currently answer for a resident:
+**how likely is this to be refused, and what drives that.**
+
+```
+$ python -m radar.cli "Rathmines, Dublin"
+
+15 applications near Rathmines are still open for observations.
+6 close within a week — the soonest today.
+
+WEB2721/26 — Royal Victoria Eye & Ear Hospital, Adelaide Road, Dublin 2
+    A new passenger lift will be installed in the hospital building.
+    Observations close today, on 14 August 2026. It reached the public data
+    21 days after the council received it, leaving 14 of the 35 days.
+    Roughly 9% chance of refusal — about average for this authority,
+    which refuses 12% of applications.
+    Source: Dublin City Council
+```
+
+## Why this exists
+
+Anyone may object to a planning application within **35 days of the council
+receiving it**. After that the right is gone. Nobody is told; you are expected
+to notice a site notice on a lamp post.
+
+The gap is worse than it sounds. Measured across recent applications, an
+application reaches the public data a **median of 18 days after the council
+receives it** (p90 27, max 32). So by the time it is findable at all, half the
+objection window is typically spent. In a live query over Dublin the median
+application had **11 days left**, and one closed that day.
+
+That is the whole case for the product, and it is measured rather than asserted.
+
+## The data
+
+The national planning database: **501,895 applications, every planning
+authority, one schema**, with receipts to within days of today.
+
+This was not the first attempt. The obvious route — four councils' open CSV
+dumps on data.gov.ie — turned out to be unusable. The freshest of them had a
+newest application **262 days old** despite the catalogue reporting daily
+updates: the *record* was being touched, not the data. A deadline product built
+on that would have been fiction. Finding that out before building on it is the
+single most valuable thing in this repository's history.
+
+## What's in it
+
+| Component | What it does |
+|---|---|
+| `sources/npadb.py` | Live client. Server-side geo and date filtering, keyset pagination, no applicant personal data requested. |
+| `taxonomy.py` | Maps **154 distinct decision strings** to nine outcomes. Yields 388,431 binary labels at a 12.7% refusal rate. |
+| `risk/` | Calibrated refusal-risk model with a temporal split and an honest baseline ladder. |
+| `extract/` | Teacher–student distillation: a local 8B labels a sample, a small encoder learns it. |
+| `llm/` | Plain-English summarisation behind a numeric groundedness gate. |
+| `service.py` | Address → geocode → retrieve → score → render. |
+| `eval/` | Adversarial evaluation of the groundedness checker. |
+
+## Two decisions that determine whether any of it means anything
+
+**`CONDITIONAL` is a grant.** It is 47.5% of the entire corpus. In Irish
+practice "grant permission subject to conditions" is the normal approval, not a
+hedge. Treating it otherwise inverts the base rate.
+
+**Invalid and withdrawn applications are excluded from training, not counted as
+refusals.** An application killed by a defective site notice was never assessed
+on planning merits. Folding those into "not granted" trains a model to predict
+paperwork failures, then reports the result to a resident as their neighbour's
+odds of refusal.
+
+## Results
+
+**Refusal risk** — trained on receipts to 2023, calibrated on 2024, tested on
+2025. The split is temporal because a random one lets the model train on the
+future; 2026 is excluded because only 46.7% of it has been decided, so testing
+there would select for applications decided quickly.
+
+| model | PR-AUC | ECE | lift@10% |
+|---|---|---|---|
+| base rate (10.3%) | — | 0.037 | — |
+| authority rate only | 0.132 | 0.026 | 1.54 |
+| structured features | 0.157 | 0.324 | 1.81 |
+| **+ TF-IDF text** | **0.242** | 0.235 | **2.62** |
+| **+ isotonic calibration** | 0.235 | **0.0126** | 2.60 |
+
+The top-ranked 10% contains 2.6× the base refusal rate. Calibration matters
+more than ranking here: uncalibrated, the model claims 76% where reality is
+27%. Afterwards the largest gap in any decile is 0.046.
+
+The learned terms are planning signal, not filing artefacts — *advertising,
+mobile [homes], glamping, fingerpost [signs]* push toward refusal; *classroom,
+slatted house, porch, rooflight* toward approval.
+
+**Groundedness** — measured by corrupting summaries that are true by
+construction, then checking what the gate catches.
+
+| | |
+|---|---|
+| detection rate | **98.77%** (800/810) |
+| false positive rate | **0.00%** (0/400) |
+
+## Design notes
+
+**The model abstains.** Unknown authority, a description under 20 characters,
+or a prediction outside the calibrated range all produce "no estimate" rather
+than a number. `IsotonicRegression(out_of_bounds="clip")` returns confident
+values for inputs it never saw, so extrapolation is the default unless
+something checks. Abstaining applications still appear with their deadlines — a
+missing probability is no reason to hide a development from someone living
+beside it.
+
+**Numbers are the gate, not semantics.** A wrong deadline or storey count makes
+someone act on a fact that does not exist, and a number can be checked exactly.
+Lexical similarity is reported but never gated on, because it does not work: on
+a real record an invented "12 storey tower" scored **0.60** lexical support
+against **0.40** for the faithful summary. A similarity threshold would have
+preferred the fabrication.
+
+**Rules for numbers, a network for meaning.** With ~2,700 training examples a
+neural net cannot learn reliable integer extraction, while "4 storey" and "12
+no. apartments" are regular enough to match exactly.
+
+**Known limitation.** The numeric gate weakens as a record accumulates numbers.
+107 of 200 sampled descriptions carry six or more, and a small invented integer
+may coincide with one. This accounts for essentially all the residual miss rate.
+
+## Running it
+
+```bash
+pip install -e ".[dev]"
+
+python -m radar.harvest              # 501,895 applications -> parquet (~11 min)
+python -m radar.risk.train           # baselines, model, calibration (~2 min)
+python -m radar.cli "Rathmines, Dublin"
+
+pytest tests -q                      # 276 tests
+python eval/groundedness_eval.py     # adversarial evaluation, exits non-zero on regression
+```
+
+The summariser and the extraction teacher need a local
+[ollama](https://ollama.com) (`ollama pull llama3.1:8b llama3.2:3b`). Nothing
+in this project calls a paid API; it all runs on a laptop.
+
+Install the hook with `git config core.hooksPath .githooks` — it runs exactly
+what CI runs.
+
+## Data source
+
+[National planning application database](https://data.gov.ie), published as an
+ArcGIS feature service. Public data, used for a public-interest purpose.
+Applicant names and home addresses are present in the source and are never
+requested by this code.

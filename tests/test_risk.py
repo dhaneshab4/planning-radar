@@ -39,18 +39,21 @@ def test_split_years_do_not_overlap_and_run_forward():
 
 
 # ----------------------------------------------------------- type normalising
-@pytest.mark.parametrize("raw,expected", [
-    ("PERMISSION", "permission"),
-    ("Permission", "permission"),
-    ("Permission            ", "permission"),
-    ("RETENTION", "retention"),
-    ("Permission for Retention", "retention"),
-    ("OUTLINE PERMISSION", "outline"),
-    ("EXTENSION OF DURATION", "duration"),
-    ("PERMISSION CONSEQUENT", "consequent"),
-    ("", "unknown"),
-    (None, "unknown"),
-])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("PERMISSION", "permission"),
+        ("Permission", "permission"),
+        ("Permission            ", "permission"),
+        ("RETENTION", "retention"),
+        ("Permission for Retention", "retention"),
+        ("OUTLINE PERMISSION", "outline"),
+        ("EXTENSION OF DURATION", "duration"),
+        ("PERMISSION CONSEQUENT", "consequent"),
+        ("", "unknown"),
+        (None, "unknown"),
+    ],
+)
 def test_application_type_variants_collapse(raw, expected):
     assert normalise_type(raw) == expected
 
@@ -94,7 +97,7 @@ def test_authority_encoding_cannot_see_test_labels():
     the correct, honest behaviour, and this test pins it.
     """
     train_auth = pd.Series(["Council X"] * 100)
-    train_y = np.zeros(100, dtype=int)          # never refuses during training
+    train_y = np.zeros(100, dtype=int)  # never refuses during training
     ar = AuthorityRate().fit(train_auth, train_y)
 
     test_auth = pd.Series(["Council X"] * 100)  # refuses everything at test time
@@ -106,7 +109,7 @@ def test_authority_encoding_cannot_see_test_labels():
 def test_ece_is_near_zero_for_a_perfectly_calibrated_predictor():
     rng = np.random.default_rng(0)
     p = rng.uniform(0.01, 0.99, 40_000)
-    y = (rng.uniform(size=40_000) < p).astype(int)   # true by construction
+    y = (rng.uniform(size=40_000) < p).astype(int)  # true by construction
     ece, _, _ = expected_calibration_error(y, p)
     assert ece < 0.02
 
@@ -115,7 +118,7 @@ def test_ece_catches_systematic_overconfidence():
     """The exact failure mode the calibration step exists to fix."""
     rng = np.random.default_rng(1)
     y = (rng.uniform(size=20_000) < 0.10).astype(int)
-    p = np.full(20_000, 0.70)                        # claims 70%, reality 10%
+    p = np.full(20_000, 0.70)  # claims 70%, reality 10%
     ece, _, _ = expected_calibration_error(y, p)
     assert ece > 0.55
 
@@ -132,7 +135,7 @@ def test_equal_frequency_bins_are_actually_equal():
 def test_lift_measures_concentration_in_the_top_decile():
     y = np.array([1] * 100 + [0] * 900)
     perfect = np.concatenate([np.ones(100), np.zeros(900)])
-    assert lift_at_k(y, perfect, 0.10) == pytest.approx(10.0)   # all refusals in top 10%
+    assert lift_at_k(y, perfect, 0.10) == pytest.approx(10.0)  # all refusals in top 10%
 
     useless = np.full(1000, 0.5)
     # With no ranking, the top decile is an arbitrary slice: lift near 1.
@@ -158,5 +161,5 @@ def test_accuracy_would_have_hidden_this():
     accuracy = ((always_granted > 0.5).astype(int) == y).mean()
     assert accuracy == 0.9
     r = evaluate("always granted", y, always_granted)
-    assert np.isnan(r.pr_auc)      # ranks nothing
+    assert np.isnan(r.pr_auc)  # ranks nothing
     assert r.base_rate == 0.1

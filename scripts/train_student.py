@@ -68,8 +68,13 @@ class Rows(Dataset):
 
     def __getitem__(self, i):
         r = self.records[i]
-        enc = self.tokenizer(r["text"], truncation=True, max_length=MAX_TOKENS,
-                             padding="max_length", return_tensors="pt")
+        enc = self.tokenizer(
+            r["text"],
+            truncation=True,
+            max_length=MAX_TOKENS,
+            padding="max_length",
+            return_tensors="pt",
+        )
         item = {k: v.squeeze(0) for k, v in enc.items()}
         item["category"] = torch.tensor(CATEGORIES.index(r["category"]))
         for f in BOOLEAN_FIELDS:
@@ -91,7 +96,7 @@ def load_split(split: str) -> list[dict]:
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
-                continue      # truncated final line from an interrupted run
+                continue  # truncated final line from an interrupted run
             text = texts.get(rec["OBJECTID"])
             if text and rec.get("category") in CATEGORIES:
                 rows.append({"text": text, **rec})
@@ -109,14 +114,14 @@ def train(rows, tokenizer) -> MultiTaskExtractor:
     cat_loss = nn.CrossEntropyLoss(weight=class_weights(cat_idx, len(CATEGORIES)).to(dev))
     bool_losses = {
         f: nn.CrossEntropyLoss(
-            weight=class_weights(np.array([int(bool(r[f])) for r in rows]), 2).to(dev))
+            weight=class_weights(np.array([int(bool(r[f])) for r in rows]), 2).to(dev)
+        )
         for f in BOOLEAN_FIELDS
     }
 
     opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     steps = EPOCHS * len(loader)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=steps,
-                                                pct_start=0.1)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=steps, pct_start=0.1)
     model.train()
     started = time.time()
     for epoch in range(EPOCHS):
@@ -136,8 +141,13 @@ def train(rows, tokenizer) -> MultiTaskExtractor:
             opt.step()
             sched.step()
             total += float(loss)
-        log.info("epoch %d/%d  loss %.4f  (%.0fs elapsed)",
-                 epoch + 1, EPOCHS, total / len(loader), time.time() - started)
+        log.info(
+            "epoch %d/%d  loss %.4f  (%.0fs elapsed)",
+            epoch + 1,
+            EPOCHS,
+            total / len(loader),
+            time.time() - started,
+        )
     return model
 
 

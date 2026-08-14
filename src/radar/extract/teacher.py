@@ -143,14 +143,24 @@ def label_corpus(
             for i, (oid, text) in enumerate(todo, 1):
                 extraction = teacher.label(text)
                 if extraction is not None:
-                    fh.write(json.dumps({"OBJECTID": oid, "model": model,
-                                         **extraction.model_dump(mode="json")}) + "\n")
+                    fh.write(
+                        json.dumps(
+                            {"OBJECTID": oid, "model": model, **extraction.model_dump(mode="json")}
+                        )
+                        + "\n"
+                    )
                     fh.flush()  # survive a kill; the checkpoint is the point
                 if i % log_every == 0:
                     rate = (time.time() - started) / i
                     left = (len(todo) - i) * rate / 60
-                    log.info("%d/%d labelled (%.2fs/doc, ~%.0f min left, %d invalid)",
-                             i, len(todo), rate, left, teacher.failures)
+                    log.info(
+                        "%d/%d labelled (%.2fs/doc, ~%.0f min left, %d invalid)",
+                        i,
+                        len(todo),
+                        rate,
+                        left,
+                        teacher.failures,
+                    )
     finally:
         teacher.close()
     log.info("wrote %s (%d new, %d invalid)", out, len(todo) - teacher.failures, teacher.failures)

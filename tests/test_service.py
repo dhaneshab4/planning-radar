@@ -46,7 +46,7 @@ def location() -> Location:
 # ------------------------------------------------------------------- wording
 def test_lag_note_states_the_arithmetic_rather_than_characterising_it():
     """Regression: 17 of 35 days is not "most of the window"."""
-    f = finding(dt.date(2026, 7, 28), dt.date(2026, 8, 14))   # 17-day lag
+    f = finding(dt.date(2026, 7, 28), dt.date(2026, 8, 14))  # 17-day lag
     sentence = f.deadline_sentence()
     assert "17 days after the council received it" in sentence
     assert "leaving 18 of the 35 days" in sentence
@@ -54,7 +54,7 @@ def test_lag_note_states_the_arithmetic_rather_than_characterising_it():
 
 
 def test_no_lag_note_when_publication_was_prompt():
-    f = finding(dt.date(2026, 8, 12), dt.date(2026, 8, 13))   # 1-day lag
+    f = finding(dt.date(2026, 8, 12), dt.date(2026, 8, 13))  # 1-day lag
     assert "after the council received it" not in f.deadline_sentence()
 
 
@@ -71,18 +71,22 @@ def test_closed_window_is_reported_as_closed():
 
 
 def test_singular_day_is_not_pluralised():
-    f = finding(TODAY - dt.timedelta(days=34))     # exactly one day left
+    f = finding(TODAY - dt.timedelta(days=34))  # exactly one day left
     assert "in 1 day," in f.deadline_sentence()
 
 
 # ------------------------------------------------------------------ ordering
 def test_findings_are_ordered_by_deadline_not_by_risk():
     """The reader's constraint is time, so the soonest deadline leads."""
-    result = RadarResult(location=location(), radius_m=1500, findings=[
-        finding(TODAY - dt.timedelta(days=10)),   # 25 left
-        finding(TODAY - dt.timedelta(days=34)),   # 1 left
-        finding(TODAY - dt.timedelta(days=20)),   # 15 left
-    ])
+    result = RadarResult(
+        location=location(),
+        radius_m=1500,
+        findings=[
+            finding(TODAY - dt.timedelta(days=10)),  # 25 left
+            finding(TODAY - dt.timedelta(days=34)),  # 1 left
+            finding(TODAY - dt.timedelta(days=20)),  # 15 left
+        ],
+    )
     result.findings.sort(key=lambda f: (f.days_left is None, f.days_left))
     assert [f.days_left for f in result.findings] == [1, 15, 25]
 
@@ -105,11 +109,15 @@ def test_empty_result_does_not_claim_nothing_is_happening():
 
 
 def test_headline_counts_and_flags_the_soonest():
-    result = RadarResult(location=location(), radius_m=1500, findings=[
-        finding(TODAY - dt.timedelta(days=35)),   # 0 left — today
-        finding(TODAY - dt.timedelta(days=31)),   # 4 left
-        finding(TODAY - dt.timedelta(days=5)),    # 30 left
-    ])
+    result = RadarResult(
+        location=location(),
+        radius_m=1500,
+        findings=[
+            finding(TODAY - dt.timedelta(days=35)),  # 0 left — today
+            finding(TODAY - dt.timedelta(days=31)),  # 4 left
+            finding(TODAY - dt.timedelta(days=5)),  # 30 left
+        ],
+    )
     text = result.headline()
     assert "3 applications" in text
     assert "2 close within a week" in text
@@ -117,7 +125,7 @@ def test_headline_counts_and_flags_the_soonest():
 
 
 def test_urgent_is_a_week_or_less():
-    assert finding(TODAY - dt.timedelta(days=28)).urgent      # 7 left
+    assert finding(TODAY - dt.timedelta(days=28)).urgent  # 7 left
     assert not finding(TODAY - dt.timedelta(days=27)).urgent  # 8 left
 
 
@@ -125,3 +133,43 @@ def test_urgent_is_a_week_or_less():
 def test_days_left_arithmetic(days_ago, expected):
     f = finding(TODAY - dt.timedelta(days=days_ago))
     assert f.application.days_left(today=TODAY) == expected
+
+
+# ------------------------------------------------------ unfiltered (--all) mode
+def test_expired_applications_are_not_urgent():
+    """Regression: `urgent` had no lower bound.
+
+    With --all the headline read "475 close within a week — the soonest in
+    -2716 days", because every long-closed application counted as urgent.
+    """
+    closed = finding(TODAY - dt.timedelta(days=2751))
+    assert closed.days_left < 0
+    assert not closed.urgent
+    assert not closed.open
+
+
+def test_unfiltered_headline_does_not_claim_everything_is_open():
+    """Regression: the wording was hardcoded regardless of the filter."""
+    result = RadarResult(
+        location=location(),
+        radius_m=400,
+        only_open=False,
+        findings=[
+            finding(TODAY - dt.timedelta(days=2751)),  # long closed
+            finding(TODAY - dt.timedelta(days=30)),  # 5 left
+        ],
+    )
+    text = result.headline()
+    assert "2 applications" in text
+    assert "of which 1 is still open" in text
+    assert "1 close within a week" in text
+
+
+def test_filtered_headline_keeps_the_direct_wording():
+    result = RadarResult(
+        location=location(),
+        radius_m=1500,
+        only_open=True,
+        findings=[finding(TODAY - dt.timedelta(days=30))],
+    )
+    assert "is still open for observations" in result.headline()

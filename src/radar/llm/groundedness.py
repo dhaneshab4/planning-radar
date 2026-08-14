@@ -29,6 +29,18 @@ machine: every threshold that admitted valid paraphrase also admitted at least
 one confident invention, because paraphrase and fabrication are both
 "semantically close" to the source. Checking numbers exactly sidesteps the
 problem rather than tuning against it.
+
+**Known limitation.** The check weakens as a record accumulates numbers. Of 200
+sampled applications, 107 have six or more numbers in the description — large
+mixed-use schemes cite site areas, sub-sector codes, plan references and unit
+counts — and any small integer a model invents stands a fair chance of
+appearing somewhere in that list. Measured against the adversarial evaluation
+this accounts for essentially all of the residual 1.2% miss rate, and every
+observed miss was on a long, number-dense description. It is a property of
+exact matching rather than a bug, and the honest mitigation is that these are
+also the applications where the fallback template is least readable — so the
+gate is weakest exactly where the generated text is most valuable. That
+trade-off is stated rather than hidden.
 """
 
 from __future__ import annotations
@@ -43,12 +55,33 @@ _NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 #: of this checker saw only digits — so "thirty two-storey blocks" would have
 #: passed unexamined. Word forms are normalised to digits before comparison.
 _WORD_NUMBERS = {
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
-    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
-    "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
-    "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "hundred": 100,
-    "single": 1, "double": 2,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "hundred": 100,
+    "single": 1,
+    "double": 2,
 }
 _WORD_NUMBER_RE = re.compile(r"\b(" + "|".join(_WORD_NUMBERS) + r")\b", re.I)
 
@@ -69,17 +102,33 @@ _QUANTITY_NOUNS = (
 _NUM_ALT = rf"\d[\d,]*(?:\.\d+)?|{'|'.join(_WORD_NUMBERS)}"
 _QUANTITY_RE = re.compile(
     rf"({_NUM_ALT})[\s\-]*(?:no\.?\s*)?(?:(?:{_NUM_ALT})[\s\-]*)?"
-    rf"(?:{_QUANTITY_NOUNS})", re.I)
+    rf"(?:{_QUANTITY_NOUNS})",
+    re.I,
+)
 
 #: Tokens that carry a factual commitment about the application's status. If
 #: the summary uses one, the evidence must support it.
 _STATUS_TERMS = {
-    "granted", "refused", "approved", "rejected", "withdrawn", "invalid",
-    "appealed", "decided",
+    "granted",
+    "refused",
+    "approved",
+    "rejected",
+    "withdrawn",
+    "invalid",
+    "appealed",
+    "decided",
 }
 
+#: Status claims are checked against these fields only, never against the
+#: description. In Irish planning "refuse" is household waste: a description
+#: mentioning "refuse storage" — a bin store — contains the stem "refus" and
+#: was validating summaries that claimed permission had been refused. The
+#: adversarial eval caught this at a 66% detection rate for invented refusals
+#: while everything else scored above 98%.
+_STATUS_FIELDS = ("decision", "status", "appeal_status", "decision_date")
+
 #: Words that are numbers but never facts about the development.
-_STOPNUMBERS = {"1", "2"}   # ordinals in "1." / "2." list markers
+_STOPNUMBERS = {"1", "2"}  # ordinals in "1." / "2." list markers
 
 
 @dataclass
@@ -182,8 +231,22 @@ def quantity_numbers(evidence: dict) -> set[str]:
 #: the standard Irish phrasing, and a naive split on ". " cut it into "3 no."
 #: and "apartments...", severing every quantity from its noun and silently
 #: skipping the check that matters most.
-_ABBREVIATIONS = ("no", "nos", "reg", "ref", "sq", "approx", "incl", "est",
-                  "max", "min", "st", "rd", "ave", "co")
+_ABBREVIATIONS = (
+    "no",
+    "nos",
+    "reg",
+    "ref",
+    "sq",
+    "approx",
+    "incl",
+    "est",
+    "max",
+    "min",
+    "st",
+    "rd",
+    "ave",
+    "co",
+)
 _PROTECT_RE = re.compile(rf"\b({'|'.join(_ABBREVIATIONS)})\.\s", re.I)
 #: One-dot leader: a character that is not a full stop, so the splitter ignores
 #: it, and is restored afterwards. A null byte was used first, which made the
@@ -210,13 +273,15 @@ def extract_claims(summary: str) -> list[Claim]:
         numbers += [normalise_number(w) for w in _WORD_NUMBER_RE.findall(sentence)]
         quantities = [normalise_number(m.group(1)) for m in _QUANTITY_RE.finditer(sentence)]
         status = [w for w in _STATUS_TERMS if re.search(rf"\b{w}\b", sentence, re.I)]
-        claims.append(Claim(text=sentence, numbers=numbers,
-                            quantities=quantities, status_terms=status))
+        claims.append(
+            Claim(text=sentence, numbers=numbers, quantities=quantities, status_terms=status)
+        )
     return claims
 
 
-def check(summary: str, evidence: dict, allowed_numbers: set[str] | None = None
-          ) -> GroundednessResult:
+def check(
+    summary: str, evidence: dict, allowed_numbers: set[str] | None = None
+) -> GroundednessResult:
     """Verify a summary against one application's evidence.
 
     `allowed_numbers` admits values the system computed itself rather than read
@@ -229,7 +294,10 @@ def check(summary: str, evidence: dict, allowed_numbers: set[str] | None = None
     # Quantities are held to the stricter set: a storey count may not ground
     # against a month, a year or a reference number.
     known_quantities = quantity_numbers(evidence) | allowed
-    ev_text = evidence_text(evidence).lower()
+    status_text = " ".join(
+        str(evidence.get(f)) for f in _STATUS_FIELDS if evidence.get(f) is not None
+    ).lower()
+    description = str(evidence.get("description") or "").lower()
 
     claims = extract_claims(summary)
     bad_numbers, bad_status = [], []
@@ -244,13 +312,10 @@ def check(summary: str, evidence: dict, allowed_numbers: set[str] | None = None
             if number not in known:
                 bad_numbers.append(number)
         for term in claim.status_terms:
-            # A status word is supported if the record contains it, or a stem
-            # of it — "granted" against a Decision of "GRANT PERMISSION".
-            stem = term.rstrip("ed").rstrip("n")
-            if stem.lower() not in ev_text:
+            if not _status_supported(term, status_text, description):
                 bad_status.append(term)
 
-    support = _lexical_support(summary, ev_text)
+    support = _lexical_support(summary, evidence_text(evidence).lower())
     return GroundednessResult(
         grounded=not bad_numbers and not bad_status,
         unsupported_numbers=sorted(set(bad_numbers)),
@@ -258,6 +323,29 @@ def check(summary: str, evidence: dict, allowed_numbers: set[str] | None = None
         lexical_support=support,
         claims_checked=len(claims),
     )
+
+
+def _status_supported(term: str, status_text: str, description: str) -> bool:
+    """Whether a status word in a summary is backed by the record.
+
+    Two routes, and the asymmetry between them is the point.
+
+    *Stem match against the status fields.* "granted" is supported by a
+    Decision of "GRANT PERMISSION", so the stem is what matters there.
+
+    *Exact word match against the description.* Descriptions constantly
+    reference a previous permission — "CHANGE OF HOUSE TYPE GRANTED UNDER
+    PLANNING REF 05/123" — and a summary echoing that is not inventing a
+    decision. Stem matching here would be too loose: in Irish planning "refuse"
+    means household waste, so a description mentioning "refuse storage" shares
+    the stem "refus" with "refused" and would validate a fabricated refusal.
+    Requiring the exact inflected word keeps "granted" and rejects that,
+    because "refuse" is not "refused".
+    """
+    stem = term.rstrip("ed").rstrip("n").lower()
+    if stem and stem in status_text:
+        return True
+    return re.search(rf"\b{re.escape(term)}\b", description) is not None
 
 
 def _lexical_support(summary: str, ev_text: str) -> float:
@@ -271,9 +359,29 @@ def _lexical_support(summary: str, ev_text: str) -> float:
     words = {w for w in re.findall(r"[a-z]{4,}", summary.lower())}
     if not words:
         return 1.0
-    common = {"that", "this", "with", "from", "have", "will", "been", "than",
-              "your", "they", "there", "which", "would", "could", "about",
-              "days", "close", "object", "objection", "application", "planning"}
+    common = {
+        "that",
+        "this",
+        "with",
+        "from",
+        "have",
+        "will",
+        "been",
+        "than",
+        "your",
+        "they",
+        "there",
+        "which",
+        "would",
+        "could",
+        "about",
+        "days",
+        "close",
+        "object",
+        "objection",
+        "application",
+        "planning",
+    }
     content = words - common
     if not content:
         return 1.0
