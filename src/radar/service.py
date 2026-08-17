@@ -67,18 +67,20 @@ class Finding:
     application: Application
     risk: RiskAssessment | None
     today: dt.date = field(default_factory=dt.date.today)
-    facts: object | None = None
-    """Structured facts from the distilled extractor, when one is trained.
-
-    Typed loosely on purpose: importing StudentPrediction here would drag torch
-    and transformers into every import of this module, including the CLI paths
-    that never touch a model."""
     """The date the countdown is measured from.
 
     Carried explicitly rather than read from the clock inside `days_left`. The
     first version of this class did the latter, and its tests passed only on
     the day they were written — expected and actual both moved with the clock,
     so the arithmetic was never actually checked.
+    """
+
+    facts: object | None = None
+    """Structured facts from the distilled extractor, when one is trained.
+
+    Typed loosely on purpose: importing StudentPrediction here would drag torch
+    and transformers into every import of this module, including the CLI paths
+    that never touch a model.
     """
 
     @property
@@ -196,10 +198,10 @@ class RadarResult:
         urgent = self.urgent
         if urgent:
             soonest = min(f.days_left for f in urgent)
-            line += (
-                f" {len(urgent)} close within a week — the soonest "
-                f"{'today' if soonest == 0 else f'in {soonest} days'}."
-            )
+            # Pluralisation was fixed in deadline_sentence and missed here, so
+            # the headline read "the soonest in 1 days".
+            when = "today" if soonest == 0 else f"in {soonest} day{'s' if soonest != 1 else ''}"
+            line += f" {len(urgent)} close within a week — the soonest {when}."
         return line
 
 
@@ -314,9 +316,15 @@ class Radar:
             else:
                 apps, _ = db.fetch(near=near, radius_m=radius_m, limit=500)
         today = dt.date.today()
+        facts = self._extract([a.description for a in apps])
         findings = [
-            Finding(application=a, risk=self.risk.assess(a) if self.risk else None, today=today)
-            for a in apps
+            Finding(
+                application=a,
+                risk=self.risk.assess(a) if self.risk else None,
+                today=today,
+                facts=fact,
+            )
+            for a, fact in zip(apps, facts, strict=True)
         ]
         # Soonest deadline first: the ordering that matches what the reader has
         # to do about it. Risk ranking would bury a low-risk application closing

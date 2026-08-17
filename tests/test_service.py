@@ -235,3 +235,78 @@ def test_singular_units_are_not_pluralised():
 def test_no_facts_line_when_no_extractor_ran():
     """The product must work with no student trained."""
     assert Finding(application=app(TODAY), risk=None, today=TODAY).facts_sentence() is None
+
+
+def test_radar_passes_extracted_facts_through_to_findings(monkeypatch):
+    """Regression: the extractor loaded but was never called.
+
+    `_extract` existed, `Radar.extractor` was populated, and `/api/health`
+    reported the model as loaded — but the wiring in `at()` had silently failed
+    to apply, so every finding carried facts=None and the "What it is" line
+    never rendered. Nothing raised; the feature was simply absent.
+    """
+    from radar import service as svc
+
+    class FakeApp:
+        description = "A two storey extension."
+        reference, source, address = "X/26", "Dublin City Council", "1 Test St"
+        received = TODAY - dt.timedelta(days=10)
+        first_published = None
+        raw: dict = {}
+
+        def days_left(self, today=None):
+            return 25
+
+        @property
+        def observation_deadline(self):
+            return TODAY + dt.timedelta(days=25)
+
+        @property
+        def publication_lag_days(self):
+            return None
+
+        @property
+        def has_coordinates(self):
+            return False
+
+    class FakeDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def open_for_observations(self, **kw):
+            return [FakeApp()], None
+
+    monkeypatch.setattr(svc, "NPADB", lambda *a, **k: FakeDB())
+
+    radar = svc.Radar.__new__(svc.Radar)
+    radar.risk = None
+    radar.extractor = type("E", (), {"predict": lambda self, texts: [_Facts(storeys=2)]})()
+
+    result = radar.at(location(), radius_m=1000)
+    assert result.findings[0].facts is not None, "extractor ran but its output was dropped"
+    assert "2 storeys" in result.findings[0].facts_sentence()
+
+
+def test_radar_degrades_when_no_extractor_is_present():
+    """A missing student must not break a query about a legal deadline."""
+    from radar import service as svc
+
+    radar = svc.Radar.__new__(svc.Radar)
+    radar.risk = None
+    radar.extractor = None
+    assert radar._extract(["a", "b"]) == [None, None]
+
+
+def test_headline_does_not_say_one_days():
+    """Regression: pluralisation was fixed in deadline_sentence and missed here."""
+    result = RadarResult(
+        location=location(),
+        radius_m=1500,
+        findings=[finding(TODAY - dt.timedelta(days=34))],  # exactly one day left
+    )
+    text = result.headline()
+    assert "the soonest in 1 day." in text
+    assert "1 days" not in text

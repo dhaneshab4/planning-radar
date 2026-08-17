@@ -64,7 +64,7 @@ single most valuable thing in this repository's history.
 | `sources/npadb.py` | Live client. Server-side geo and date filtering, keyset pagination, no applicant personal data requested. |
 | `taxonomy.py` | Maps **154 distinct decision strings** to nine outcomes. Yields 388,431 binary labels at a 12.7% refusal rate. |
 | `risk/` | Calibrated refusal-risk model with a temporal split and an honest baseline ladder. |
-| `extract/` | Teacher–student distillation: a local 8B labels a sample, a small encoder learns it. |
+| `extract/` | Teacher–student distillation: a local 8B labels 3,249 descriptions, a 22M encoder learns them and runs 1,600× faster. |
 | `llm/` | Plain-English summarisation behind a numeric groundedness gate. |
 | `service.py` | Address → geocode → retrieve → score → render. |
 | `eval/` | Adversarial evaluation of the groundedness checker. |
@@ -104,6 +104,35 @@ more than ranking here: uncalibrated, the model claims 76% where reality is
 The learned terms are planning signal, not filing artefacts — *advertising,
 mobile [homes], glamping, fingerpost [signs]* push toward refusal; *classroom,
 slatted house, porch, rooflight* toward approval.
+
+**Extraction by distillation** — a local 8B teacher labelled 3,249
+descriptions (zero invalid outputs), and a 22M-parameter MiniLM student learned
+the mapping. Scored on 500 uniformly-random held-out descriptions, against the
+teacher's labels rather than against hand-annotated truth.
+
+| field | student vs teacher | how it is produced |
+|---|---|---|
+| protected_structure | 99.6% acc, 0.929 F1 | neural |
+| involves_demolition | 98.6% acc, 0.947 F1 | neural |
+| is_retention | 90.6% acc, 0.827 F1 | neural |
+| dwelling_units | 92.8% exact | rules |
+| storeys | 85.6% exact | rules |
+| category (11-way) | 80.2% acc, 0.630 macro F1 | neural |
+
+| | teacher | student |
+|---|---|---|
+| per document | 3.60 s | **0.0022 s** |
+| full 501,895 corpus | 20.9 days | **19 minutes** |
+
+That is the point of the exercise: a 1,600× speed-up for a few points of
+accuracy on the hardest field, and none at all on the three easy ones.
+
+The class weighting was set by measurement. Full inverse frequency scored 68.6%
+accuracy with `extension_alteration` — 47% of the real distribution — at 0.61
+recall, while `industrial_logistics` hit 0.08 precision: the mirror image of
+the majority-class collapse the weighting existed to prevent. Sweeping the
+tempering exponent showed rare-class recall saturating at 0.5, with 0.75 and
+1.0 costing up to 13 accuracy points for nothing.
 
 **Groundedness** — measured by corrupting summaries that are true by
 construction, then checking what the gate catches.
@@ -147,7 +176,8 @@ may coincide with one. This accounts for essentially all the residual miss rate.
 ## Running it
 
 ```bash
-pip install -e ".[dev]"
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,web]"
 
 python -m radar.harvest              # 501,895 applications -> parquet (~11 min)
 python -m radar.risk.train           # baselines, model, calibration (~2 min)
@@ -155,7 +185,7 @@ python -m radar.risk.train           # baselines, model, calibration (~2 min)
 python -m radar.cli "Rathmines, Dublin"          # terminal
 uvicorn radar.web.app:app --port 8000            # web, then open localhost:8000
 
-pytest tests -q                      # 316 tests
+pytest tests -q                      # 318 tests
 python eval/groundedness_eval.py     # adversarial evaluation, exits non-zero on regression
 ```
 

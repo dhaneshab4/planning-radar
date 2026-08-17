@@ -9,6 +9,8 @@
 set -euo pipefail
 
 PY="${PYTHON:-}"
+# Prefer the project venv when no interpreter is given.
+if [ -z "$PY" ] && [ -x ".venv/bin/python" ]; then PY=".venv/bin/python"; fi
 if [ -z "$PY" ]; then
   for candidate in python3 python; do
     if command -v "$candidate" >/dev/null 2>&1; then PY="$candidate"; break; fi

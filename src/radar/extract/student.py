@@ -206,15 +206,41 @@ class Student:
         return cls(model, AutoTokenizer.from_pretrained(path))
 
 
-def class_weights(labels: np.ndarray, n_classes: int) -> torch.Tensor:
-    """Inverse-frequency weights.
+#: Tempering exponent on the inverse-frequency class weights. 1.0 is full
+#: inverse frequency, 0.0 is unweighted.
+#:
+#: Measured, not guessed. At 1.0 the model overcorrected badly: category
+#: accuracy 68.6%, with `extension_alteration` — 47% of the real distribution —
+#: scoring 0.93 precision but only 0.61 recall, while `industrial_logistics`
+#: reached 0.08 precision at 1.00 recall. Full inverse frequency upweights a
+#: class with 71 examples about fifteen times against one with 1,040, and the
+#: model duly guessed rare classes at every opportunity.
+#:
+#: The square root keeps the correction that stops the majority class
+#: swallowing everything, without inverting the problem.
+WEIGHT_TEMPERING = 0.5
+
+
+def class_weights(
+    labels: np.ndarray, n_classes: int, tempering: float = WEIGHT_TEMPERING
+) -> torch.Tensor:
+    """Tempered inverse-frequency weights.
 
     The category distribution is extremely skewed — extensions and dwellings
     dominate, telecoms is a rounding error — and an unweighted loss produces a
     model that predicts "extension_alteration" for everything and scores well
     on accuracy while being useless on the classes anyone had to boost the
-    sample to obtain.
+    sample to obtain. Full inverse frequency fixes that and creates the mirror
+    failure; `tempering` sits between the two.
+
+    Weights are normalised to mean 1 so that changing the exponent does not
+    also change the effective learning rate, which would confound any
+    comparison between settings.
     """
     counts = np.bincount(labels, minlength=n_classes).astype(float)
-    weights = np.where(counts > 0, len(labels) / (n_classes * np.maximum(counts, 1)), 0.0)
+    raw = np.where(counts > 0, len(labels) / (n_classes * np.maximum(counts, 1)), 0.0)
+    weights = np.where(counts > 0, raw**tempering, 0.0)
+    present = weights[counts > 0]
+    if present.size:
+        weights = weights / present.mean()
     return torch.tensor(weights, dtype=torch.float32)
