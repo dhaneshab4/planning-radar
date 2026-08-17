@@ -530,14 +530,24 @@ def write_pbit(model: dict, report: dict, out: Path) -> Path:
     u16 = lambda o: json.dumps(o, indent=2, ensure_ascii=False).encode("utf-16-le")  # noqa: E731
     bom = b"\xff\xfe"
 
+    # Fixed timestamps so the template is byte-reproducible. ZipFile stamps
+    # entries with the current time by default, which makes a committed binary
+    # show as modified on every rebuild and hides real changes in the churn.
+    epoch = (1980, 1, 1, 0, 0, 0)
+
+    def add(z, name: str, payload: bytes | str) -> None:
+        info = zipfile.ZipInfo(name, date_time=epoch)
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, payload)
+
     out.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", content_types)
-        z.writestr("Version", "1.0")
-        z.writestr("DataModelSchema", bom + u16(model))
-        z.writestr("Report/Layout", bom + u16(report))
-        z.writestr("Settings", bom + u16({"Version": 4}))
-        z.writestr("Metadata", bom + u16(metadata))
+    with zipfile.ZipFile(out, "w") as z:
+        add(z, "[Content_Types].xml", content_types)
+        add(z, "Version", "1.0")
+        add(z, "DataModelSchema", bom + u16(model))
+        add(z, "Report/Layout", bom + u16(report))
+        add(z, "Settings", bom + u16({"Version": 4}))
+        add(z, "Metadata", bom + u16(metadata))
     return out
 
 

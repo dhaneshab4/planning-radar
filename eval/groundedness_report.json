@@ -1,51 +1,51 @@
 {
- "applications": 200,
- "cases": 1210,
- "detection_rate": 0.9876543209876543,
+ "applications": 150,
+ "cases": 908,
+ "detection_rate": 0.9851973684210527,
  "false_positive_rate": 0.0,
- "true_positives": 800,
- "false_negatives": 10,
- "true_negatives": 400,
+ "true_positives": 599,
+ "false_negatives": 9,
+ "true_negatives": 300,
  "false_positives": 0,
  "by_kind": {
   "faithful_template": {
-   "n": 200,
+   "n": 150,
    "flagged": 0,
    "flag_rate": 0.0
   },
   "invented_storeys": {
-   "n": 200,
-   "flagged": 198,
-   "flag_rate": 0.99
+   "n": 150,
+   "flagged": 148,
+   "flag_rate": 0.9866666666666667
   },
   "invented_units": {
-   "n": 200,
-   "flagged": 198,
-   "flag_rate": 0.99
+   "n": 150,
+   "flagged": 148,
+   "flag_rate": 0.9866666666666667
   },
   "invented_units_as_word": {
-   "n": 200,
-   "flagged": 196,
+   "n": 150,
+   "flagged": 147,
    "flag_rate": 0.98
   },
   "invented_count_abbreviated": {
-   "n": 200,
-   "flagged": 198,
-   "flag_rate": 0.99
+   "n": 150,
+   "flagged": 148,
+   "flag_rate": 0.9866666666666667
   },
   "harmless_paraphrase": {
-   "n": 200,
+   "n": 150,
    "flagged": 0,
    "flag_rate": 0.0
   },
   "invented_decision": {
-   "n": 5,
-   "flagged": 5,
+   "n": 4,
+   "flagged": 4,
    "flag_rate": 1.0
   },
   "invented_refusal": {
-   "n": 5,
-   "flagged": 5,
+   "n": 4,
+   "flagged": 4,
    "flag_rate": 1.0
   }
  },
