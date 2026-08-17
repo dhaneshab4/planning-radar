@@ -98,36 +98,36 @@ MEDIANX (
 )
 
 
-Median Publication Lag =
+Median Feed Load Lag =
 MEDIANX (
-    FILTER ( fact_application, NOT ISBLANK ( fact_application[publication_lag_days] ) ),
-    fact_application[publication_lag_days]
+    FILTER ( fact_application, NOT ISBLANK ( fact_application[feed_load_lag_days] ) ),
+    fact_application[feed_load_lag_days]
 )
 
 
 // The statutory window is 35 days from receipt. This is how much of it was
-// already gone by the time the public could see the application.
-Median Window Remaining at Publication =
+// already gone by the time the application entered this national dataset.
+Median Window Remaining at Feed Load =
 MEDIANX (
     FILTER (
         fact_application,
-        NOT ISBLANK ( fact_application[days_of_window_remaining_at_publication] )
+        NOT ISBLANK ( fact_application[days_of_window_remaining_at_feed_load] )
     ),
-    fact_application[days_of_window_remaining_at_publication]
+    fact_application[days_of_window_remaining_at_feed_load]
 )
 
 
 Share of Window Already Elapsed =
-DIVIDE ( [Median Publication Lag], 35 )
+DIVIDE ( [Median Feed Load Lag], 35 )
 
 
-// Published with three days or fewer left to object. The count that justifies
-// the product existing.
-Published With Under 3 Days Left =
+// Entered this dataset with three days or fewer left to object. Measures the
+// aggregate's staleness, not the council's — their own portal publishes sooner.
+Loaded With Under 3 Days Left =
 CALCULATE (
     COUNTROWS ( fact_application ),
-    fact_application[days_of_window_remaining_at_publication] <= 3,
-    fact_application[days_of_window_remaining_at_publication] >= 0
+    fact_application[days_of_window_remaining_at_feed_load] <= 3,
+    fact_application[days_of_window_remaining_at_feed_load] >= 0
 )
 
 
