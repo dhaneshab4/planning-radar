@@ -1,0 +1,155 @@
+// =============================================================================
+// Planning Radar — measures for the single-table (browser) model
+//
+// These target `planning_flat`, the denormalised export, and are for building
+// the report in Power BI Service on a Mac. The star-schema versions are in
+// measures.dax and are the ones to use in Desktop.
+//
+// ORDERED BY COMPLEXITY, DELIBERATELY. Add them top to bottom and check each
+// one renders before moving on. Later measures reference earlier ones, so if
+// something breaks at step 9 you know steps 1-8 are sound and the fault is in
+// the line you just pasted. Pasting all twenty at once and finding the report
+// blank tells you nothing about where to look.
+//
+// Tier 1 needs nothing but the table.
+// Tier 2 builds on Tier 1.
+// Tier 3 needs a date table (step 4 in POWERBI.md) — skip it if you have not
+//        made one, and everything above still works.
+// =============================================================================
+
+
+// ── TIER 1 ── base counts. If any of these fail, the table did not load right.
+
+Applications =
+COUNTROWS ( planning_flat )
+
+
+// COUNT skips blanks, and is_refused is blank for the 113,312 applications
+// that were never decided on merit. So this is the refusal-rate denominator,
+// correct by construction rather than by remembering to filter.
+Decided Applications =
+COUNT ( planning_flat[is_refused] )
+
+
+Refusals =
+SUM ( planning_flat[is_refused] )
+
+
+Grants =
+[Decided Applications] - [Refusals]
+
+
+Residential Units =
+SUM ( planning_flat[residential_units] )
+
+
+// ── TIER 2 ── rates and medians. These reference Tier 1.
+
+// DIVIDE, not "/". A council with nothing decided in the current filter
+// divides by zero, and "/" renders the word "Infinity" in a card.
+Refusal Rate =
+DIVIDE ( [Refusals], [Decided Applications] )
+
+
+Grant Rate =
+DIVIDE ( [Grants], [Decided Applications] )
+
+
+// Blanks the rate below 30 decisions. An authority with six decided
+// applications showing 50% refusal is noise presented as a finding, and it is
+// always the number that ends up in a slide.
+Refusal Rate (Reliable) =
+IF ( [Decided Applications] >= 30, [Refusal Rate] )
+
+
+// The whole country, ignoring the authority and type slicers but respecting
+// the date range the user chose.
+Refusal Rate (National) =
+CALCULATE (
+    [Refusal Rate],
+    ALLSELECTED ( planning_flat[authority_name] ),
+    ALLSELECTED ( planning_flat[type_label] )
+)
+
+
+Refusal Rate vs National =
+[Refusal Rate] - [Refusal Rate (National)]
+
+
+// Median, not mean. Decision times are heavily right-skewed — a handful of
+// large housing schemes run past two years and drag any average away from the
+// typical experience.
+Median Days to Decision =
+MEDIANX (
+    FILTER ( planning_flat, NOT ISBLANK ( planning_flat[days_to_decision] ) ),
+    planning_flat[days_to_decision]
+)
+
+
+Median Feed Load Lag =
+MEDIANX (
+    FILTER ( planning_flat, NOT ISBLANK ( planning_flat[feed_load_lag_days] ) ),
+    planning_flat[feed_load_lag_days]
+)
+
+
+// Of the 35 statutory days, how many were already gone before the application
+// entered this dataset. Measures the aggregate's staleness, not the council's.
+Share of Window Elapsed at Load =
+DIVIDE ( [Median Feed Load Lag], 35 )
+
+
+Loaded With Under 3 Days Left =
+CALCULATE (
+    COUNTROWS ( planning_flat ),
+    planning_flat[days_of_window_remaining_at_feed_load] >= 0,
+    planning_flat[days_of_window_remaining_at_feed_load] <= 3
+)
+
+
+Loaded After Window Closed =
+CALCULATE (
+    COUNTROWS ( planning_flat ),
+    planning_flat[days_of_window_remaining_at_feed_load] < 0
+)
+
+
+// ── TIER 2b ── data quality, surfaced in the report rather than hidden.
+// A reader looking at a time-to-decision chart is entitled to know how many
+// decisions are missing from it.
+
+Decided Without a Decision Date =
+CALCULATE (
+    COUNTROWS ( planning_flat ),
+    planning_flat[is_merit_decision] = 1,
+    ISBLANK ( planning_flat[decision_date] )
+)
+
+
+Coverage of Decision Dates =
+VAR Merit =
+    CALCULATE ( COUNTROWS ( planning_flat ), planning_flat[is_merit_decision] = 1 )
+RETURN
+    DIVIDE ( Merit - [Decided Without a Decision Date], Merit )
+
+
+// ── TIER 3 ── needs a date table related to planning_flat[received_date].
+// Skip these if you have not created one; nothing above depends on them.
+
+Applications LY =
+CALCULATE ( [Applications], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+
+
+Applications YoY % =
+VAR Previous = [Applications LY]
+RETURN
+    IF ( NOT ISBLANK ( Previous ), DIVIDE ( [Applications] - Previous, Previous ) )
+
+
+// Rolling twelve months, which smooths the strong seasonality in planning
+// receipts — filings dip sharply over Christmas and in August.
+Refusal Rate Rolling 12M =
+CALCULATE (
+    [Refusal Rate],
+    DATESINPERIOD ( 'Date'[Date], MAX ( 'Date'[Date] ), -12, MONTH )
+)

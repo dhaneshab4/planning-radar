@@ -25,3 +25,10 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# Regenerable BI outputs: the flat export alone is 90 MB. Rebuild with
+# `python bi/star_schema.py && python bi/flat_export.py`.
+bi/out/*.csv
+bi/out/*.parquet
+bi/out/quality_report.json
+!bi/out/planning_by_authority.csv
