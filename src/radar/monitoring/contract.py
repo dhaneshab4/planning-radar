@@ -54,6 +54,16 @@ CONTRACT_PATH = Path(__file__).resolve().parents[3] / "data" / "reference" / "co
 
 BREAKING, DEGRADED, DRIFT, OK = "BREAKING", "DEGRADED", "DRIFT", "OK"
 
+
+def canonical(value: str) -> str:
+    """The comparable form of a decision string: trimmed, collapsed, folded.
+
+    Matches what `radar.taxonomy` does before classifying, so the monitor and
+    the classifier agree on what counts as a distinct value.
+    """
+    return " ".join(str(value or "").split()).upper()
+
+
 #: Fields the system cannot function without, and why. Losing any of these is a
 #: pipeline-stopping event rather than a degradation.
 REQUIRED_FIELDS = {
@@ -226,9 +236,17 @@ class ContractCheck:
         # New decision strings are the taxonomy's blind spot: an unmapped value
         # silently drops out of the training set and nobody notices until the
         # base rate drifts.
+        #
+        # Compared in canonical form. The first run of this check reported "10
+        # new decision values" and, in the same breath, ten that had
+        # disappeared — the upstream feed had simply changed its whitespace
+        # padding, and 'ADDITIONAL INFORMATION   ' became 'ADDITIONAL
+        # INFORMATION'. The taxonomy normalises, so nothing downstream cared.
+        # A monitor that cries drift over cosmetics is a monitor people learn
+        # to ignore, which is the same failure as not having one.
         if baseline and baseline.get("decision_values"):
-            observed = self._distinct_decisions()
-            unseen = observed - set(baseline["decision_values"])
+            observed = {canonical(v) for v in self._distinct_decisions()}
+            unseen = observed - {canonical(v) for v in baseline["decision_values"]}
             if unseen:
                 from radar.taxonomy import Outcome, classify
 
