@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from radar.extract.rules import CATEGORIES, extract_numbers
 from radar.extract.schema import Category, Extraction, json_schema
-from radar.extract.student import CATEGORIES, extract_numbers
 
 
 # ------------------------------------------------------------------- numbers

@@ -18,7 +18,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# matplotlib sits in `charts` rather than in the core list because the product
+# never draws anything — only scripts/make_charts.py does. Declared all the
+# same: an undeclared import that happens to be in the developer's virtualenv
+# works everywhere except a clean install, which is the one place it matters.
 dev = ["pytest>=8", "ruff>=0.6"]
+charts = ["matplotlib>=3.8"]
+# The distilled extractor only. Two gigabytes, and the service degrades without
+# it by design — `service.py` catches the ImportError and carries on. Declared
+# so `pip install -e ".[extract]"` is a documented step rather than folklore.
+extract = ["torch>=2.2", "transformers>=4.40"]
 web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 
 [tool.setuptools.packages.find]

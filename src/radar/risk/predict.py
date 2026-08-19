@@ -144,7 +144,13 @@ class RiskModel:
         from scipy.sparse import csr_matrix, hstack
 
         description = app.description or ""
-        units = app.residential_units or 0
+        # `or 0` does not guard this: float('nan') is truthy, so a NaN passed
+        # straight through into the feature vector and sklearn raised
+        # "Input X contains NaN" from deep inside predict_proba. None was fine
+        # and NaN crashed, which is the difference between a JSON source and a
+        # pandas one — so scoring the corpus in bulk failed while scoring the
+        # same application from the API worked. _num maps both to 0.
+        units = int(_num(app.residential_units))
         area = _num(app.raw.get("AreaofSite"))
         floor = _num(app.raw.get("FloorArea"))
         one_off = str(app.raw.get("OneOffHouse") or "").upper().startswith("Y")

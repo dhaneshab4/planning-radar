@@ -110,3 +110,40 @@ def test_missing_optional_fields_do_not_crash(model):
     """Councils omit area, floor area and unit counts constantly."""
     r = model.assess(make(raw={}, residential_units=None, received=None))
     assert r.abstained or 0.0 <= r.probability <= 1.0
+
+
+def test_a_missing_unit_count_does_not_crash_the_model():
+    """`units = app.residential_units or 0` did not guard this: float('nan')
+    is truthy, so a NaN went straight into the feature vector and sklearn
+    raised "Input X contains NaN" from inside predict_proba.
+
+    None was fine and NaN crashed — which is the difference between a JSON
+    source and a pandas one, so scoring the corpus in bulk failed while
+    scoring the same application through the API worked. A model that abstains
+    on unknowns by design must not die on a missing optional field.
+    """
+    import datetime
+
+    from radar.risk.predict import MODEL_PATH, Application, RiskModel
+
+    if not MODEL_PATH.exists():
+        pytest.skip("model not trained in this checkout")
+
+    model = RiskModel()
+    common = dict(
+        source="Dublin City Council",
+        reference="TEST/1",
+        address="",
+        received=datetime.date(2026, 6, 1),
+        description=(
+            "Construction of a two storey extension to the rear of an "
+            "existing dwelling with associated site works."
+        ),
+        application_type="Permission",
+        raw={},
+    )
+    absent = model.assess(Application(**common, residential_units=None))
+    nan = model.assess(Application(**common, residential_units=float("nan")))
+
+    assert nan.probability == absent.probability, "NaN and None must score identically"
+    assert not nan.abstained

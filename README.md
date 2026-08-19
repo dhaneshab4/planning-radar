@@ -34,6 +34,8 @@ the feed launched, **64% entered it only after their 35-day objection window
 had already closed.** The median gap between a council receiving an application
 and it appearing in this dataset is **47 days**, against a 35-day window.
 
+![distribution of feed load lag against the 35-day objection window](docs/media/feed-load-lag.png)
+
 An earlier version of this README claimed a median of 18 days. That figure came
 from sorting by receipt date and taking the 2,000 most recent applications —
 which selects precisely the rows most recently loaded. I measured the freshest
@@ -100,6 +102,30 @@ there would select for applications decided quickly.
 The top-ranked 10% contains 2.6× the base refusal rate. Calibration matters
 more than ranking here: uncalibrated, the model claims 76% where reality is
 27%. Afterwards the largest gap in any decile is 0.046.
+
+![reliability diagram: predicted refusal probability against observed rate](docs/media/calibration.png)
+
+Calibration is the difference between a number and a guess. A resident told
+"9% chance of refusal" is owed the fact that applications like theirs are
+refused about 9% of the time — and that is a claim you can only make by
+checking. The curve above is scored through the same public API a caller uses,
+not the raw estimator, so it measures the model anybody can actually invoke.
+
+There is something to predict, too. If every authority refused at the national
+rate a model could learn nothing beyond that average:
+
+![refusal rate by planning authority, 3.6% to 19.1%](docs/media/refusal-by-authority.png)
+
+Reproduce both:
+
+```bash
+python scripts/score_test_split.py            # ~40s, writes held-out scores
+python scripts/make_charts.py --scores data/models/test_scores.npz
+```
+
+Every figure in those charts is computed at run time from the corpus and the
+held-out split. Nothing is typed in, so a chart cannot quietly disagree with
+the code that produced it.
 
 The learned terms are planning signal, not filing artefacts — *advertising,
 mobile [homes], glamping, fingerpost [signs]* push toward refusal; *classroom,
