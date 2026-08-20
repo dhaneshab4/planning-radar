@@ -171,3 +171,78 @@ def test_index_serves_the_page(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "Planning" in r.text
+
+
+@pytest.mark.parametrize(
+    "reference,council,expected",
+    [
+        ("x" * 3000, "Dublin City Council", 422),
+        ("x", "y" * 3000, 422),
+        ("", "Dublin City Council", 422),
+        ("x", "", 422),
+    ],
+)
+def test_an_oversized_identifier_is_refused_not_a_server_error(
+    reference, council, expected, client
+):
+    """Unbounded, a 3,000-character reference built a query URL the ArcGIS
+    service answered with 404; raise_for_status turned that into an exception
+    and this endpoint returned 500 — reporting an internal fault for a request
+    that was simply nonsense. No planning reference is anywhere near that long.
+    """
+    r = client.get("/api/summary", params={"reference": reference, "council": council})
+    assert r.status_code == expected
+
+
+@pytest.mark.parametrize(
+    "reference",
+    ["x' OR '1'='1", "x' OR 1=1 --", "'; DROP TABLE apps; --", "x' UNION SELECT * FROM y --"],
+)
+def test_the_where_clause_cannot_be_escaped(reference, monkeypatch, client):
+    """The clause is built by interpolation, so this is the test that keeps it
+    honest. Quote-doubling is the correct escape for a SQL string literal: the
+    payload comes back as a value that matches nothing, not as a condition."""
+    seen = {}
+
+    def fake_fetch(self, where, limit=1, **_kw):
+        seen["where"] = where
+        return [], None
+
+    from radar.sources.npadb import NPADB
+
+    monkeypatch.setattr(NPADB, "fetch", fake_fetch)
+    r = client.get(
+        "/api/summary", params={"reference": reference, "council": "Dublin City Council"}
+    )
+    assert r.status_code == 404
+
+    clause = seen["where"]
+    # Every quote the caller supplied is doubled, so the payload stays inside
+    # the string literal it was meant to break out of.
+    payload = clause.split("ApplicationNumber = '", 1)[1].rsplit("' AND PlanningAuthority", 1)[0]
+    assert payload == reference.replace("'", "''")
+
+
+def test_a_planning_feed_outage_is_reported_as_upstream(monkeypatch, client):
+    """An outage in a government service is not a fault in this one, and
+    answering 500 sends whoever is on call to the wrong system."""
+    import httpx
+
+    from radar.sources.npadb import NPADB
+
+    def boom(self, **_kw):
+        raise httpx.ConnectError("feed down")
+
+    monkeypatch.setattr(NPADB, "fetch", boom)
+    r = client.get(
+        "/api/summary", params={"reference": "WEB1/26", "council": "Dublin City Council"}
+    )
+    assert r.status_code == 502
+    assert "not responding" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("query", [" ", "  ", "\t"])
+def test_a_blank_search_is_a_bad_request_not_a_location(query, client):
+    """`q=" "` used to geocode to the centroid of Ireland and answer 200 with
+    "0 applications near you"."""
+    assert client.get("/api/search", params={"q": query}).status_code == 400

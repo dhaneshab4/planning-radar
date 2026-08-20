@@ -205,13 +205,46 @@ class RadarResult:
         return line
 
 
+#: A geocoder answer this coarse is not a location. ArcGIS resolves anything it
+#: cannot parse to the country centroid and returns it with score 100 and
+#: `Addr_type=Locality`, so neither of those fields distinguishes it — the
+#: giveaway is that the address it hands back is the bare country token.
+#:
+#: This mattered more than it sounds. A query of " " or "." returned HTTP 200,
+#: a location called "IRL" at 53.176,-8.146 — a field in County Galway — and
+#: "0 applications near you". For a product whose entire promise is "what is
+#: being built near me", a reader takes that as "nothing near you, you are
+#: fine". It meant "I did not understand your query", which is a different
+#: sentence and the one this project is supposed to say out loud.
+COUNTRY_LEVEL = {"irl", "ireland", "ie", "éire", "eire"}
+
+
+def _searchable(query: str) -> str | None:
+    """The query, or None if there is nothing in it to search for.
+
+    Checked before any network call: whitespace, punctuation and control
+    characters are not a place name, and asking a geocoder to interpret them
+    is how you get a country centroid back.
+    """
+    cleaned = " ".join((query or "").replace("\x00", " ").split())
+    return cleaned if any(ch.isalnum() for ch in cleaned) else None
+
+
 def geocode(query: str, client: httpx.Client | None = None) -> Location | None:
     """Resolve a place name to coordinates, trying OSM then ArcGIS.
 
     Two providers because a single geocoder failing means the whole product
     fails, and they disagree in useful ways — Nominatim is better on Irish
     townlands, ArcGIS on Eircodes.
+
+    Returns None rather than a guess. A wrong location is worse than no
+    location here: every deadline and every distance downstream is computed
+    from it.
     """
+    searchable = _searchable(query)
+    if searchable is None:
+        return None
+    query = searchable
     own = client is None
     client = client or httpx.Client(
         follow_redirects=True, timeout=25, headers={"User-Agent": USER_AGENT}
@@ -244,9 +277,11 @@ def geocode(query: str, client: httpx.Client | None = None) -> Location | None:
             cands = r.json().get("candidates", [])
             if cands:
                 c = cands[0]
-                return Location(
-                    query, c["location"]["y"], c["location"]["x"], c["address"], "arcgis"
-                )
+                address = str(c.get("address") or "")
+                if address.strip().lower() in COUNTRY_LEVEL:
+                    log.info("arcgis returned a country-level match for %r — rejected", query)
+                    return None
+                return Location(query, c["location"]["y"], c["location"]["x"], address, "arcgis")
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             log.warning("arcgis geocode failed for %r: %s", query, exc)
         return None

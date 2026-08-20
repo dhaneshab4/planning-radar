@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -89,6 +90,12 @@ def _finding_json(f) -> dict:
     }
 
 
+#: Planning references and authority names are short. The bound is generous
+#: enough for any real value and small enough that no query URL can overflow.
+REFERENCE_Q = Query(..., min_length=1, max_length=100)
+COUNCIL_Q = Query(..., min_length=1, max_length=120)
+
+
 @app.get("/api/search")
 def search(
     q: str | None = Query(None, description="address or place name"),
@@ -101,7 +108,7 @@ def search(
     if lat is not None and lon is not None:
         location = Location(q or f"{lat},{lon}", lat, lon, f"{lat:.4f}, {lon:.4f}", "coordinates")
         result = radar().at(location, radius_m=radius, only_open=not include_closed)
-    elif q:
+    elif q and q.strip():
         result = radar().search(q, radius_m=radius, only_open=not include_closed)
         if result is None:
             raise HTTPException(404, f"Could not find a location for {q!r}")
@@ -133,21 +140,38 @@ def search(
 
 
 @app.get("/api/summary")
-def summary(reference: str, council: str) -> dict:
+def summary(reference: str = REFERENCE_Q, council: str = COUNCIL_Q) -> dict:
     """A verified plain-English rewrite for one application.
 
     Separate from /api/search so the page renders immediately and fills in
     summaries as they arrive.
+
+    Both parameters are length-bounded. Unbounded, a 3,000-character reference
+    built a query URL the ArcGIS service answered with 404, `raise_for_status`
+    turned that into an exception, and this endpoint returned 500 — reporting
+    an internal fault for a request that was simply nonsense. No planning
+    reference is anywhere near that long.
+
+    Quote-doubling is the right escape for a SQL string literal and it holds:
+    `x' OR '1'='1` comes back as "application not found" rather than every row.
     """
     from radar.sources.npadb import NPADB
 
     safe_ref = reference.replace("'", "''")
     safe_council = council.replace("'", "''")
-    with NPADB() as db:
-        apps, _ = db.fetch(
-            where=(f"ApplicationNumber = '{safe_ref}' AND PlanningAuthority = '{safe_council}'"),
-            limit=1,
-        )
+    try:
+        with NPADB() as db:
+            apps, _ = db.fetch(
+                where=(
+                    f"ApplicationNumber = '{safe_ref}' AND PlanningAuthority = '{safe_council}'"
+                ),
+                limit=1,
+            )
+    except httpx.HTTPError as exc:
+        # The national feed being down is not a fault in this service, and
+        # saying 500 sends whoever is on call to the wrong system.
+        log.warning("planning feed unavailable: %s", exc)
+        raise HTTPException(502, "the national planning service is not responding") from exc
     if not apps:
         raise HTTPException(404, "application not found")
 

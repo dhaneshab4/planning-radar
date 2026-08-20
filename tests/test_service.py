@@ -310,3 +310,86 @@ def test_headline_does_not_say_one_days():
     text = result.headline()
     assert "the soonest in 1 day." in text
     assert "1 days" not in text
+
+
+@pytest.mark.parametrize("query", [" ", "   ", ".", "-", "!!!", "\x00", "", "\t\n"])
+def test_a_query_with_nothing_in_it_is_not_a_place(query):
+    """No network call is needed to know these are not place names, and asking
+    a geocoder to interpret them is how you get a country centroid back."""
+    from radar.service import _searchable
+
+    assert _searchable(query) is None
+
+
+@pytest.mark.parametrize("query", ["Rathmines", "D02 XY45", "  Cork  ", "Dún Laoghaire", "0"])
+def test_a_real_query_survives_normalisation(query):
+    from radar.service import _searchable
+
+    assert _searchable(query) == " ".join(query.split())
+
+
+@pytest.mark.parametrize("address", ["IRL", "irl", " Ireland ", "IE", "Éire"])
+def test_a_country_level_match_is_refused(address, monkeypatch):
+    """ArcGIS resolves anything it cannot parse to the country centroid and
+    returns it with score 100 and Addr_type=Locality, so neither field gives it
+    away — the giveaway is the bare country token as the address.
+
+    A query of " " used to return HTTP 200, a location called "IRL" at
+    53.176,-8.146 (a field in County Galway) and "0 applications near you".
+    For a product promising "what is being built near me", a reader takes that
+    as "nothing near you, you are fine". It meant "I did not understand you".
+    """
+    import httpx
+
+    from radar import service
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class FakeClient:
+        def get(self, url, **_kw):
+            if "nominatim" in url:
+                return FakeResponse([])
+            return FakeResponse(
+                {"candidates": [{"address": address, "location": {"x": -8.146, "y": 53.176}}]}
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(httpx, "Client", lambda **_kw: FakeClient())
+    assert service.geocode("whatever") is None
+
+
+def test_a_genuine_locality_is_still_accepted(monkeypatch):
+    """Quietening the fallback must not reject real places."""
+    import httpx
+
+    from radar import service
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class FakeClient:
+        def get(self, url, **_kw):
+            if "nominatim" in url:
+                return FakeResponse([])
+            return FakeResponse(
+                {"candidates": [{"address": "Rathmines", "location": {"x": -6.26, "y": 53.32}}]}
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(httpx, "Client", lambda **_kw: FakeClient())
+    location = service.geocode("Rathmines")
+    assert location is not None
+    assert location.display_name == "Rathmines"
